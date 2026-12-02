@@ -243,23 +243,6 @@ export class ArchiveMetadataService {
   }
 
   /**
-   * Retrieve full metadata and the complete file manifest for an Archive item, from its whole
-   * Metadata API record (`readMetadata`); the `ia_get_item` handler filters and pages the
-   * manifest. Each metadata field is read through `stringOrList`: a string or a list of strings
-   * is kept, any other value is left out. Each description value is then converted from the HTML
-   * the Archive stores to plain-text lines (`descriptionToText`); a value left with no text is
-   * dropped, and a description left with none is omitted. Every other kept value is relayed as
-   * received. Each manifest entry is read through `manifestFile`: an entry with no file name is
-   * left out, and each other field is kept only as a non-empty string; a `files` value that is
-   * not a list reads as no files. Throws `item_not_found` (with the caller's recovery hint)
-   * when the API returns `{}`, the item is dark, or the body holds neither metadata nor
-   * a file list — the `error` or `result` the API answers for an identifier with a `/`
-   * in it — and, before any request, for an identifier that names no item once its dot segments
-   * resolve (`namesNoItem`: a bare `.` or `..`, `../`). Any other failure is
-   * `archive_unavailable` (see `retry` and `statusError`), the call's `deadline` running out
-   * included.
-   */
-  /**
    * Search one item's OCR index through the data node's fulltext/inside.php endpoint.
    * The data-node host and item directory come from the Metadata API; only official IA
    * data-node hostnames are accepted before the URL is constructed.
@@ -327,6 +310,23 @@ export class ArchiveMetadataService {
     });
   }
 
+  /**
+   * Retrieve full metadata and the complete file manifest for an Archive item, from its whole
+   * Metadata API record (`readMetadata`); the `ia_get_item` handler filters and pages the
+   * manifest. Each metadata field is read through `stringOrList`: a string or a list of strings
+   * is kept, any other value is left out. Each description value is then converted from the HTML
+   * the Archive stores to plain-text lines (`descriptionToText`); a value left with no text is
+   * dropped, and a description left with none is omitted. Every other kept value is relayed as
+   * received. Each manifest entry is read through `manifestFile`: an entry with no file name is
+   * left out, and each other field is kept only as a non-empty string; a `files` value that is
+   * not a list reads as no files. Throws `item_not_found` (with the caller's recovery hint)
+   * when the API returns `{}`, the item is dark, or the body holds neither metadata nor
+   * a file list — the `error` or `result` the API answers for an identifier with a `/`
+   * in it — and, before any request, for an identifier that names no item once its dot segments
+   * resolve (`namesNoItem`: a bare `.` or `..`, `../`). Any other failure is
+   * `archive_unavailable` (see `retry` and `statusError`), the call's `deadline` running out
+   * included.
+   */
   getItem(identifier: string, ctx: Context, deadline: CallDeadline): Promise<ArchiveItem> {
     return this.readMetadata(identifier, '', ctx, deadline, (raw) => {
       // Dark/restricted items return HTTP 200 with routing fields but no metadata or files.
