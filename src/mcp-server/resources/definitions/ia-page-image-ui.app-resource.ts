@@ -7,7 +7,9 @@ import { appResource, z } from '@cyanheads/mcp-ts-core';
 
 import { IA_PAGE_IMAGE_UI_RESOURCE_URI } from '../../tools/definitions/ia-get-page-image.tool.js';
 
-const ParamsSchema = z.object({}).describe('No parameters. Returns the automatic page-image handoff UI.');
+const ParamsSchema = z
+  .object({})
+  .describe('No parameters. Returns the automatic page-image handoff UI.');
 
 const APP_HTML = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
