@@ -15,7 +15,7 @@ import {
   timeout,
 } from '@cyanheads/mcp-ts-core/errors';
 import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
-import { fetchWithTimeout, withRetry } from '@cyanheads/mcp-ts-core/utils';
+import { arrayBufferToBase64, fetchWithTimeout, withRetry } from '@cyanheads/mcp-ts-core/utils';
 import { getUserAgent } from '@/config/server-config.js';
 import type { CallDeadline } from '../call-deadline.js';
 import { descriptionToText } from '../html-text.js';
@@ -39,6 +39,16 @@ import {
   parseScanDataPageMap,
 } from './inside-search.js';
 import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
+import {
+  buildBookReaderPageImageUrl,
+  buildJp2PageImageUrl,
+  isJpegBytes,
+  jpegDimensions,
+  type ArchivePageImage,
+  type BookReaderImageSize,
+  type PageImageDeliverySource,
+  type PageImagePreference,
+} from './page-image.js';
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
 /** Cursor lifetime in seconds; records contain identity and decoder positions, never text. */
@@ -182,6 +192,8 @@ function searchStalled(file: string, searchStart: number, ctx: Context): McpErro
 
 const METADATA_BASE = 'https://archive.org/metadata';
 const DOWNLOAD_BASE = 'https://archive.org/download';
+/** Keep one binary page small enough for a practical MCP image-content response. */
+const MAX_PAGE_IMAGE_BYTES = 6 * 1024 * 1024;
 
 const INSIDE_API: Upstream = {
   name: 'The Internet Archive Search Inside API',
@@ -376,6 +388,179 @@ export class ArchiveMetadataService {
    * `archive_unavailable` (see `retry` and `statusError`), the call's `deadline` running out
    * included.
    */
+
+  /**
+   * Fetch one scanned page as JPEG image content. The default route asks Archive to convert one
+   * member inside the item's JP2 ZIP (zip-as-directory), never the whole ZIP; an unavailable
+   * member falls back to BookReader's pre-rendered JPEG. The file manifest is checked first so
+   * the server does not probe a guessed ZIP for items that do not carry one.
+   */
+  async getPageImage(
+    identifier: string,
+    doc: string,
+    scanLeafNumber: number,
+    bookReaderPageIndex: number | undefined,
+    preference: PageImagePreference,
+    bookReaderSize: BookReaderImageSize,
+    ctx: Context,
+    deadline: CallDeadline,
+  ): Promise<ArchivePageImage> {
+    const fetchImage = async (
+      url: string,
+      source: PageImageDeliverySource,
+    ): Promise<ArchivePageImage> => {
+      const response = await fetchWithTimeout(url, deadline.nextTimeoutMs(), ctx, {
+        headers: this.headers,
+        signal: ctx.signal,
+      });
+      const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+      const contentLength = Number(response.headers.get('content-length') ?? 0);
+      if (Number.isFinite(contentLength) && contentLength > MAX_PAGE_IMAGE_BYTES) {
+        throw serviceUnavailable(
+          'The Internet Archive page image exceeds the server image-size limit.',
+          {
+            reason: 'page_image_unavailable',
+            sizeBytes: contentLength,
+            recovery: {
+              hint: 'Retry with a smaller BookReader image size or use a different page image source.',
+            },
+          },
+        );
+      }
+      if (mimeType !== 'image/jpeg' && mimeType !== 'image/jpg') {
+        throw serviceUnavailable(
+          'The Internet Archive page-image endpoint did not return a JPEG image.',
+          {
+            reason: 'page_image_unavailable',
+            contentType: mimeType ?? null,
+            recovery: {
+              hint: 'Use source bookreader or verify that the document key and scan leaf identify a page image.',
+            },
+          },
+        );
+      }
+
+      const buffer = await response.arrayBuffer().catch((err: unknown) => {
+        throw bodyReadError(err, 'The Internet Archive page-image download');
+      });
+      if (buffer.byteLength === 0 || buffer.byteLength > MAX_PAGE_IMAGE_BYTES) {
+        throw serviceUnavailable(
+          buffer.byteLength === 0
+            ? 'The Internet Archive returned an empty page image.'
+            : 'The Internet Archive page image exceeds the server image-size limit.',
+          {
+            reason: 'page_image_unavailable',
+            sizeBytes: buffer.byteLength,
+            recovery: {
+              hint: 'Retry with a smaller BookReader image size or use a different page image source.',
+            },
+          },
+        );
+      }
+
+      const bytes = new Uint8Array(buffer);
+      if (!isJpegBytes(bytes)) {
+        throw serviceUnavailable(
+          'The Internet Archive page-image response was not a valid JPEG payload.',
+          {
+            reason: 'page_image_unavailable',
+            recovery: {
+              hint: 'Use source bookreader or verify the document key and scan leaf.',
+            },
+          },
+        );
+      }
+
+      const dimensions = jpegDimensions(bytes);
+      return {
+        base64: arrayBufferToBase64(buffer),
+        mimeType: 'image/jpeg',
+        sizeInBytes: buffer.byteLength,
+        source,
+        url,
+        ...(dimensions && { width: dimensions.width, height: dimensions.height }),
+      };
+    };
+
+    if (preference !== 'bookreader') {
+      const files = await this.getFiles(identifier, ctx, deadline);
+      const expectedZip = (doc + '_jp2.zip').toLocaleLowerCase();
+      const zipFile = files.find((file) => file.name.toLocaleLowerCase() === expectedZip);
+
+      if (zipFile && !zipFile.private) {
+        const url = buildJp2PageImageUrl(identifier, doc, scanLeafNumber);
+        try {
+          return await fetchImage(url, 'jp2');
+        } catch (err) {
+          if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+          const status = statusOf(err);
+          const invalidImage = err instanceof McpError && err.data?.reason === 'page_image_unavailable';
+          const memberUnavailable = status === 400 || status === 404 || status === 410 || status === 422;
+          if (preference === 'jp2' && memberUnavailable) {
+            throw notFound(
+              'The requested JP2 page-image member is not available in the Archive ZIP.',
+              {
+                reason: 'page_image_not_found',
+                identifier,
+                doc,
+                scan_leaf_number: scanLeafNumber,
+                recovery: {
+                  hint: 'Use source auto or bookreader, or verify the document key and scan leaf against ia_search_inside.',
+                },
+              },
+            );
+          }
+          if (preference === 'jp2' || (!memberUnavailable && !invalidImage)) throw err;
+          ctx.log.warning('JP2 page member unavailable; falling back to BookReader', {
+            identifier,
+            doc,
+            scanLeafNumber,
+            status: status ?? null,
+          });
+        }
+      } else if (preference === 'jp2') {
+        throw notFound(
+          'The item manifest has no accessible JP2 ZIP archive for this document.',
+          {
+            reason: 'page_image_not_found',
+            identifier,
+            doc,
+            recovery: {
+              hint: 'Use source auto or bookreader, or verify the document key with ia_get_item.',
+            },
+          },
+        );
+      }
+    }
+
+    const visiblePageIndex = bookReaderPageIndex ?? scanLeafNumber;
+    const fallbackUrl = buildBookReaderPageImageUrl(identifier, visiblePageIndex, bookReaderSize);
+    try {
+      return await fetchImage(fallbackUrl, 'bookreader');
+    } catch (err) {
+      if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+      if (statusOf(err) === 429) {
+        throw rateLimitError(
+          err,
+          'The Internet Archive page-image endpoint',
+          'The scanned page image',
+          'page_image_unavailable',
+        );
+      }
+      throw serviceUnavailable(
+        'The Internet Archive did not return a usable scanned-page JPEG.',
+        {
+          reason: 'page_image_unavailable',
+          ...(statusOf(err) !== undefined && { statusCode: statusOf(err) }),
+          recovery: {
+            hint: 'Retry later, or open the BookReader page URL returned by ia_search_inside to inspect the scan.',
+          },
+        },
+        { cause: err },
+      );
+    }
+  }
+
   getItem(identifier: string, ctx: Context, deadline: CallDeadline): Promise<ArchiveItem> {
     return this.readMetadata(identifier, '', ctx, deadline, (raw) => {
       // Dark/restricted items return HTTP 200 with routing fields but no metadata or files.

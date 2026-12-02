@@ -1,7 +1,7 @@
 <div align="center">
   <h1>Internet Archive MCP Server — ResearchTools fork</h1>
   <p><b>Search Internet Archive snapshots, item metadata, OCR text, and scanned-book passages with page mapping.</b></p>
-  <div>6 Tools • 1 Item Resource • 1 Skill</div>
+  <div>7 Tools • 1 Item Resource • 1 Skill</div>
 </div>
 
 <div align="center">
@@ -43,10 +43,11 @@ The Blueprint waits for GitHub checks to pass before automatic deployments. Its 
 | `ia_get_snapshot` | Fetch archived page content at a specific Wayback timestamp, with paging, or starting at a phrase's first match (`find`), and, with `include_links`, the page's links |
 | `ia_search_items` | Search the IA library (125M+ items) by keyword and metadata filters |
 | `ia_get_item` | Retrieve full metadata and file manifest for an Archive item |
+| `ia_get_page_image` | Return one scanned page as an MCP image content block; extracts a single JP2 ZIP member and falls back to BookReader JPEG for visual verification |
 | `ia_get_text` | Retrieve readable OCR text from a text item, with paging, or starting at a phrase's first match (`find`) |
 | `ia_search_inside` | Search inside a scanned book and return matching OCR passages, mapped BookReader page links, printed labels from scandata.xml, page dimensions, and word coordinates |
 
-> **Page-number note:** `printed_page_number` is the label recorded in `scandata.xml`, not a fresh visual OCR reading. If scan metadata has no printed label, the tool returns the scan leaf and does not invent a printed page number.
+> **Page-number note:** `printed_page_number` is the label recorded in `scandata.xml`, not a fresh visual OCR reading. If scan metadata has no printed label, the tool returns the scan leaf and does not invent a printed page number. Call `ia_get_page_image` with the match's `scan_leaf_number` and `doc` when the printed number or OCR text needs visual confirmation; the tool sends the JPEG itself as MCP image content. It fetches one JP2 ZIP member through Archive's ZIP-as-directory route, not the full ZIP, and falls back to BookReader when needed.
 
 ### Resources
 
@@ -55,6 +56,10 @@ The Blueprint waits for GitHub checks to pass before automatic deployments. Its 
 | `ia://item/{identifier}` | Metadata snapshot for an Archive item — title, creator, mediatype, description, subjects, collections, date, upload dates (`publicdate`, `addeddate`), license, publisher and catalog numbers, running time of an audio or video item, and file count |
 
 Item resource data is also reachable via `ia_get_item`.
+
+### Visual verification of scanned pages
+
+After `ia_search_inside`, call `ia_get_page_image` for the relevant match. Pass the same `identifier` and `doc`, the match's `scan_leaf_number`, and its `bookreader_page_index` when available. The image is returned as a binary MCP image content block for the model to inspect, not as a Base64 string in JSON. The default `source: "auto"` fetches only the requested member from the JP2 ZIP and falls back to a BookReader JPEG; request one page at a time to keep image payloads bounded.
 
 ### Agent skill
 
