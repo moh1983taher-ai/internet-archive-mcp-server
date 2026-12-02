@@ -23,14 +23,10 @@ vi.mock('@cyanheads/mcp-ts-core/utils', async (importOriginal) => {
 import { ArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
 import { startCallDeadline } from '@/services/call-deadline.js';
 
-const response = (body: string): Response =>
-  ({ text: async () => body }) as Response;
+const response = (body: string): Response => ({ text: async () => body }) as Response;
 
 const buildService = (): ArchiveMetadataService =>
-  new ArchiveMetadataService(
-    { mcpServerVersion: '0.0.0-test' } as AppConfig,
-    {} as StorageService,
-  );
+  new ArchiveMetadataService({ mcpServerVersion: '0.0.0-test' } as AppConfig, {} as StorageService);
 
 const deadline = () => startCallDeadline(new AbortController().signal);
 
@@ -83,9 +79,7 @@ describe('ArchiveMetadataService.searchInside', () => {
     );
 
     expect(fetchWithTimeout).toHaveBeenCalledTimes(3);
-    expect(fetchWithTimeout.mock.calls[0][0]).toBe(
-      'https://archive.org/metadata/book_identifier',
-    );
+    expect(fetchWithTimeout.mock.calls[0][0]).toBe('https://archive.org/metadata/book_identifier');
 
     const insideUrl = new URL(fetchWithTimeout.mock.calls[1][0] as string);
     expect(insideUrl.origin).toBe('https://ia800204.us.archive.org');
