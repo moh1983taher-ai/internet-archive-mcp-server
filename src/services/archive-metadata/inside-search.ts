@@ -127,21 +127,23 @@ export function parseScanDataPageMap(xml: string): Map<number, ScanPageReference
   let match: RegExpExecArray | null;
 
   while ((match = pagePattern.exec(xml)) !== null) {
-    const [, attributes, content] = match;
+    const attributes = match[1] ?? '';
+    const content = match[2] ?? '';
     const leafMatch = /\bleafNum\s*=\s*(["'])(\d+)\1/i.exec(attributes);
     if (!leafMatch) continue;
 
-    const leafNumber = Number(leafMatch[2]);
+    const leafNumber = Number(leafMatch[2] ?? '');
     if (!Number.isSafeInteger(leafNumber)) continue;
 
     const accessMatch =
       /<addToAccessFormats\b[^>]*>([\s\S]*?)<\/addToAccessFormats\s*>/i.exec(content);
-    const isSuppressed = accessMatch !== null && decodeXmlText(accessMatch[1]).toLowerCase() === 'false';
+    const isSuppressed =
+      accessMatch !== null && decodeXmlText(accessMatch[1] ?? '').toLowerCase() === 'false';
     if (isSuppressed) continue;
 
     const printedMatch =
       /<pageNumber\b[^>]*>([\s\S]*?)<\/pageNumber\s*>/i.exec(content);
-    const printedPageNumber = printedMatch ? decodeXmlText(printedMatch[1]) : '';
+    const printedPageNumber = printedMatch ? decodeXmlText(printedMatch[1] ?? '') : '';
 
     // Match BookReader's leafNumToIndex: the first accessible entry for a leaf wins.
     if (!pages.has(leafNumber)) {
@@ -233,24 +235,26 @@ export function parseInsideSearchResponse(body: string): InsideSearchResponse {
             ? page.boxes.flatMap((rawBox) => {
                 const box = asRecord(rawBox);
                 if (!box) return [];
+                const left = finiteNumber(box.l);
+                const top = finiteNumber(box.t);
+                const right = finiteNumber(box.r);
+                const bottom = finiteNumber(box.b);
                 const coordinates: InsidePageBox = {
-                  ...(finiteNumber(box.l) !== undefined && { l: finiteNumber(box.l) }),
-                  ...(finiteNumber(box.t) !== undefined && { t: finiteNumber(box.t) }),
-                  ...(finiteNumber(box.r) !== undefined && { r: finiteNumber(box.r) }),
-                  ...(finiteNumber(box.b) !== undefined && { b: finiteNumber(box.b) }),
+                  ...(left !== undefined && { l: left }),
+                  ...(top !== undefined && { t: top }),
+                  ...(right !== undefined && { r: right }),
+                  ...(bottom !== undefined && { b: bottom }),
                 };
                 return [coordinates];
               })
             : [];
 
+          const pageWidth = finiteNumber(page?.page_width);
+          const pageHeight = finiteNumber(page?.page_height);
           pages.push({
             page: pageNumber,
-            ...(finiteNumber(page?.page_width) !== undefined && {
-              pageWidth: finiteNumber(page?.page_width),
-            }),
-            ...(finiteNumber(page?.page_height) !== undefined && {
-              pageHeight: finiteNumber(page?.page_height),
-            }),
+            ...(pageWidth !== undefined && { pageWidth }),
+            ...(pageHeight !== undefined && { pageHeight }),
             boxes,
           });
         }
@@ -259,14 +263,12 @@ export function parseInsideSearchResponse(body: string): InsideSearchResponse {
     }
   }
 
+  const pageCount = finiteInteger(root.page_count);
+  const bodyLength = finiteInteger(root.body_length);
   return {
     matches,
-    ...(finiteInteger(root.page_count) !== undefined && {
-      pageCount: finiteInteger(root.page_count),
-    }),
-    ...(finiteInteger(root.body_length) !== undefined && {
-      bodyLength: finiteInteger(root.body_length),
-    }),
+    ...(pageCount !== undefined && { pageCount }),
+    ...(bodyLength !== undefined && { bodyLength }),
     ...(typeof root.leaf0_missing === 'boolean' && { leaf0Missing: root.leaf0_missing }),
     ...(typeof root.indexed === 'boolean' && { indexed: root.indexed }),
     ...(typeof root.error === 'string' && { error: root.error.slice(0, 1_000) }),

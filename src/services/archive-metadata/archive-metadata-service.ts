@@ -339,7 +339,7 @@ export class ArchiveMetadataService {
       });
       const xml = await response.text();
       if (isHtmlPage(xml) || !/<pageData\b/i.test(xml)) {
-        ctx.log.warn('Scandata file was not readable XML', {
+        ctx.log.warning('Scandata file was not readable XML', {
           identifier,
           scanDataFile: routing.scanDataName,
         });
@@ -349,7 +349,7 @@ export class ArchiveMetadataService {
       return attachScanPageReferences(searchResult, pageMap, identifier);
     } catch (err) {
       if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
-      ctx.log.warn('Could not resolve Search Inside leaves against scandata', {
+      ctx.log.warning('Could not resolve Search Inside leaves against scandata', {
         identifier,
         scanDataFile: routing.scanDataName,
         error: err instanceof Error ? err.message : String(err),
