@@ -5,6 +5,21 @@
 
 const DOWNLOAD_BASE = 'https://archive.org/download';
 
+/** One safe, opaque component of an Archive item's download path. */
+export function isSafeArchivePathComponent(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= 300 &&
+    value !== '.' &&
+    value !== '..' &&
+    !value.includes('/') &&
+    !value.includes('\\\\') &&
+    !value.includes('?') &&
+    !value.includes('#') &&
+    !/[\u0000-\u001f]/u.test(value)
+  );
+}
+
 export type PageImagePreference = 'auto' | 'jp2' | 'bookreader';
 export type PageImageDeliverySource = 'jp2' | 'bookreader';
 export type BookReaderImageSize = 'small' | 'medium' | 'large';
@@ -22,13 +37,7 @@ export interface ArchivePageImage {
 
 /** A BookReader document prefix is one archive path component, never a caller-supplied URL. */
 function assertDocumentPrefix(doc: string): void {
-  if (
-    !doc.trim() ||
-    doc.length > 300 ||
-    /[\\/\\?#\\u0000-\\u001f]/.test(doc) ||
-    doc === '.' ||
-    doc === '..'
-  ) {
+  if (!doc.trim() || !isSafeArchivePathComponent(doc)) {
     throw new TypeError('Invalid Internet Archive document prefix.');
   }
 }
@@ -38,7 +47,17 @@ function assertDocumentPrefix(doc: string): void {
  * IA scan members conventionally use a four-digit, zero-padded leaf number (e.g. _0162.jp2).
  */
 export function buildJp2PageImageUrl(identifier: string, doc: string, leaf: number): string {
-  if (!identifier.trim() || /[\\/\\?#\\u0000-\\u001f]/.test(identifier)) {
+  if (
+    !identifier.trim() ||
+    identifier.length > 1024 ||
+    identifier === '.' ||
+    identifier === '..' ||
+    identifier.includes('/') ||
+    identifier.includes('\\\\') ||
+    identifier.includes('?') ||
+    identifier.includes('#') ||
+    /[\u0000-\u001f]/u.test(identifier)
+  ) {
     throw new TypeError('Invalid Internet Archive item identifier.');
   }
   if (!Number.isSafeInteger(leaf) || leaf < 0) {
@@ -66,7 +85,17 @@ export function buildBookReaderPageImageUrl(
   pageIndex: number,
   size: BookReaderImageSize,
 ): string {
-  if (!identifier.trim() || /[\\/\\?#\\u0000-\\u001f]/.test(identifier)) {
+  if (
+    !identifier.trim() ||
+    identifier.length > 1024 ||
+    identifier === '.' ||
+    identifier === '..' ||
+    identifier.includes('/') ||
+    identifier.includes('\\\\') ||
+    identifier.includes('?') ||
+    identifier.includes('#') ||
+    /[\u0000-\u001f]/u.test(identifier)
+  ) {
     throw new TypeError('Invalid Internet Archive item identifier.');
   }
   if (!Number.isSafeInteger(pageIndex) || pageIndex < 0) {
