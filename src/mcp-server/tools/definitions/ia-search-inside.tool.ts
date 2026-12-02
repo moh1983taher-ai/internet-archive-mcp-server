@@ -17,6 +17,47 @@ function inferredDocument(identifier: string, file?: string): string {
   return name.replace(/_(?:djvu|abbyy)\.(?:txt|xml|gz)$/i, '').replace(/\.(?:txt|xml|gz)$/i, '');
 }
 
+const insidePageBoxSchema = z
+  .object({
+    l: z.number().optional().describe('Left coordinate of a word box.'),
+    t: z.number().optional().describe('Top coordinate of a word box.'),
+    r: z.number().optional().describe('Right coordinate of a word box.'),
+    b: z.number().optional().describe('Bottom coordinate of a word box.'),
+  })
+  .describe('Bounding box around one matched word.');
+
+const insideSearchPageSchema = z
+  .object({
+    scan_leaf_number: z
+      .number()
+      .describe(
+        'Scan leaf number returned by inside.php; it is not itself the printed page number.',
+      ),
+    bookreader_page_index: z
+      .number()
+      .optional()
+      .describe('Zero-based visible page index after excluding leaves suppressed by scandata.xml.'),
+    printed_page_number: z
+      .string()
+      .optional()
+      .describe('Printed page label recorded in scandata.xml; absent when the scan metadata has no label.'),
+    page_url: z
+      .string()
+      .optional()
+      .describe('Direct BookReader URL for the visible page, when the scan leaf mapping is available.'),
+    page_width: z.number().optional().describe('Page image width in pixels, when supplied.'),
+    page_height: z.number().optional().describe('Page image height in pixels, when supplied.'),
+    boxes: z.array(insidePageBoxSchema).describe('Word bounding boxes supplied by the OCR search index.'),
+  })
+  .describe('A scanned page on which the matching passage occurs.');
+
+const insideSearchMatchSchema = z
+  .object({
+    text: z.string().describe('The matching OCR passage, with matched words marked by triple braces.'),
+    pages: z.array(insideSearchPageSchema).describe('Scanned pages containing this matching passage.'),
+  })
+  .describe('One matching OCR passage and its page locations.');
+
 export const iaSearchInside = tool('ia_search_inside', {
   title: 'Search Inside an Internet Archive Book',
   description: `Search within one scanned Internet Archive book using the Archive inside.php full-text index. Returns matching OCR passages, scan leaf numbers, page dimensions, and word-box coordinates. When the item has scandata.xml, the tool maps each leaf to the visible BookReader page index, returns the printed page label recorded in scandata.xml when present, and supplies a direct page URL. A printed label from scandata is metadata, not visual OCR of the page image; inspect the scan when the label is missing or needs confirmation. The document key defaults to the item identifier; for a multi-document item or a book whose document name differs from the identifier, pass doc as the BookReader document prefix (usually the OCR filename without the _djvu.txt or _abbyy.gz suffix). The query is sent as a phrase search unless already enclosed in double quotes.`,
@@ -75,66 +116,7 @@ export const iaSearchInside = tool('ia_search_inside', {
       .boolean()
       .describe('True when more matching passages exist than max_matches permits.'),
     matches: z
-      .array(
-        z
-          .object({
-            text: z
-              .string()
-              .describe('The matching OCR passage, with matched words marked by triple braces.'),
-            pages: z
-              .array(
-                z
-                  .object({
-                    scan_leaf_number: z
-                      .number()
-                      .describe(
-                        'Scan leaf number returned by inside.php; it is not itself the printed page number.',
-                      ),
-                    bookreader_page_index: z
-                      .number()
-                      .optional()
-                      .describe(
-                        'Zero-based visible page index after excluding leaves suppressed by scandata.xml.',
-                      ),
-                    printed_page_number: z
-                      .string()
-                      .optional()
-                      .describe(
-                        'Printed page label recorded in scandata.xml; absent when the scan metadata has no label.',
-                      ),
-                    page_url: z
-                      .string()
-                      .optional()
-                      .describe(
-                        'Direct BookReader URL for the visible page, when the scan leaf mapping is available.',
-                      ),
-                    page_width: z
-                      .number()
-                      .optional()
-                      .describe('Page image width in pixels, when supplied.'),
-                    page_height: z
-                      .number()
-                      .optional()
-                      .describe('Page image height in pixels, when supplied.'),
-                    boxes: z
-                      .array(
-                        z
-                          .object({
-                            l: z.number().optional().describe('Left coordinate of a word box.'),
-                            t: z.number().optional().describe('Top coordinate of a word box.'),
-                            r: z.number().optional().describe('Right coordinate of a word box.'),
-                            b: z.number().optional().describe('Bottom coordinate of a word box.'),
-                          })
-                          .describe('Bounding box around one matched word.'),
-                      )
-                      .describe('Word bounding boxes supplied by the OCR search index.'),
-                  })
-                  .describe('A scanned page on which the matching passage occurs.'),
-              )
-              .describe('Scanned pages containing this matching passage.'),
-          })
-          .describe('One matching OCR passage and its page locations.'),
-      )
+      .array(insideSearchMatchSchema)
       .describe('OCR passages matching the phrase, with their scanned-page locations.'),
     api_error: z
       .string()
