@@ -12,8 +12,8 @@ import {
   iaGetItem,
   iaGetSnapshot,
   iaGetText,
-  iaSearchItems,
   iaSearchInside,
+  iaSearchItems,
 } from './mcp-server/tools/definitions/index.js';
 import { initArchiveMetadataService } from './services/archive-metadata/archive-metadata-service.js';
 import { initArchiveSearchService } from './services/archive-search/archive-search-service.js';
