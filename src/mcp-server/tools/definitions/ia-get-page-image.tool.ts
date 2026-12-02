@@ -199,5 +199,5 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
         .filter((line): line is string => line !== undefined)
         .join('\\n'),
     },
-  ]
+  ],
 });
