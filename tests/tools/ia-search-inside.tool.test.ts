@@ -25,12 +25,16 @@ const sampleResponse = {
   bodyLength: 12345,
   indexed: true,
   leaf0Missing: false,
+  scanDataStatus: 'available' as const,
   error: undefined,
   matches: [
     {
       text: 'A line with {{{the phrase}}} inside it.',
       pages: [{
         page: 14,
+        bookReaderIndex: 13,
+        printedPageNumber: '12',
+        pageUrl: 'https://archive.org/details/book_identifier/page/n13/mode/1up',
         pageWidth: 2134,
         pageHeight: 3328,
         boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
@@ -65,7 +69,10 @@ describe('iaSearchInside', () => {
     expect(result.matches).toHaveLength(1);
     expect(result.matches_truncated).toBe(true);
     expect(result.matches[0].pages[0]).toMatchObject({
-      ocr_page_number: 14,
+      scan_leaf_number: 14,
+      bookreader_page_index: 13,
+      printed_page_number: '12',
+      page_url: 'https://archive.org/details/book_identifier/page/n13/mode/1up',
       page_width: 2134,
       page_height: 3328,
       boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
@@ -98,11 +105,15 @@ describe('iaSearchInside', () => {
       body_length: 12345,
       indexed: true,
       leaf0_missing: false,
+      scandata_status: 'available',
       matches_truncated: true,
       matches: [{
         text: 'A line with {{{the phrase}}} inside it.',
         pages: [{
-          ocr_page_number: 14,
+          scan_leaf_number: 14,
+          bookreader_page_index: 13,
+          printed_page_number: '12',
+          page_url: 'https://archive.org/details/book_identifier/page/n13/mode/1up',
           page_width: 2134,
           page_height: 3328,
           boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
@@ -120,7 +131,10 @@ describe('iaSearchInside', () => {
       'available',
       'no',
       'more matches were available',
-      'OCR page 14',
+      'Scan leaf 14',
+      'BookReader index 13',
+      'printed page 12',
+      'scandata_status',
       '2134 × 3328',
       '"l":10',
       'diagnostic',
@@ -142,7 +156,7 @@ describe('iaSearchInside', () => {
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
       .join('\n');
-    expect(content).toContain('OCR page 14');
+    expect(content).toContain('Scan leaf 14');
     expect(content).toContain('Word boxes:');
   });
 });
