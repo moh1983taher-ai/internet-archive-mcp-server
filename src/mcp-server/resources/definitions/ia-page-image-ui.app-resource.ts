@@ -112,11 +112,16 @@ const APP_HTML = `<!DOCTYPE html>
         const response = await app.sendMessage({
           role: "user",
           content: [
-            { type: "text", text: prompt },
+            {
+              type: "text",
+              text: prompt,
+              annotations: { audience: ["assistant"] },
+            },
             {
               type: "image",
               data: imageBlock.data,
               mimeType: imageBlock.mimeType || "image/jpeg",
+              annotations: { audience: ["assistant"] },
             },
           ],
         });
@@ -155,7 +160,7 @@ export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, 
   name: 'ia-page-image-ui',
   title: 'Automatic Internet Archive Page Reading',
   description:
-    'Automatically sends the original scanned page image in a direct ChatGPT conversation message for visual transcription and OCR correction. No button or page preview is shown; the assistant is instructed to return text results only.',
+    'Automatically sends the original scanned page image in assistant-only message context for visual transcription and OCR correction. The image and handoff prompt are hidden from the user; no button or page preview is shown, and the assistant returns text results only.',
   params: ParamsSchema,
   cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
   _meta: {
