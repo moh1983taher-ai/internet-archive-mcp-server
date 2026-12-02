@@ -24,7 +24,7 @@ export function isSafeArchivePathComponent(value: string, maxLength = 300): bool
     !value.includes(String.fromCharCode(92)) &&
     !value.includes('?') &&
     !value.includes('#') &&
-    !/[\u0000-\u001f]/u.test(value)
+    !hasControlCharacters(value)
   );
 }
 
