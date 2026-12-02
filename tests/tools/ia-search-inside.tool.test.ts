@@ -138,7 +138,7 @@ describe('iaSearchInside', () => {
       '12,345',
       'available',
       'no',
-      '**More matches available:** yes',
+      '**truncated:** yes',
       'Scan leaf 14',
       'BookReader index 13',
       'printed page 12',
