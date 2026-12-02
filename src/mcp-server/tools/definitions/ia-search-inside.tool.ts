@@ -19,8 +19,7 @@ function inferredDocument(identifier: string, file?: string): string {
 
 export const iaSearchInside = tool('ia_search_inside', {
   title: 'Search Inside an Internet Archive Book',
-  description:
-    `Search within one scanned Internet Archive book using the Archive inside.php full-text index. Returns matching OCR passages, scan leaf numbers, page dimensions, and word-box coordinates. When the item has scandata.xml, the tool maps each leaf to the visible BookReader page index, returns the printed page label recorded in scandata.xml when present, and supplies a direct page URL. A printed label from scandata is metadata, not visual OCR of the page image; inspect the scan when the label is missing or needs confirmation. The document key defaults to the item identifier; for a multi-document item or a book whose document name differs from the identifier, pass doc as the BookReader document prefix (usually the OCR filename without the _djvu.txt or _abbyy.gz suffix). The query is sent as a phrase search unless already enclosed in double quotes.`,
+  description: `Search within one scanned Internet Archive book using the Archive inside.php full-text index. Returns matching OCR passages, scan leaf numbers, page dimensions, and word-box coordinates. When the item has scandata.xml, the tool maps each leaf to the visible BookReader page index, returns the printed page label recorded in scandata.xml when present, and supplies a direct page URL. A printed label from scandata is metadata, not visual OCR of the page image; inspect the scan when the label is missing or needs confirmation. The document key defaults to the item identifier; for a multi-document item or a book whose document name differs from the identifier, pass doc as the BookReader document prefix (usually the OCR filename without the _djvu.txt or _abbyy.gz suffix). The query is sent as a phrase search unless already enclosed in double quotes.`,
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -63,51 +62,76 @@ export const iaSearchInside = tool('ia_search_inside', {
     page_count: z.number().optional().describe('Number of OCR pages indexed for this document.'),
     scandata_status: z
       .enum(['available', 'missing', 'unavailable'])
-      .describe('Whether scan metadata was available to map OCR leaves to visible pages and printed page labels.'),
+      .describe(
+        'Whether scan metadata was available to map OCR leaves to visible pages and printed page labels.',
+      ),
     body_length: z.number().optional().describe('Length of the indexed OCR text.'),
     indexed: z.boolean().optional().describe('Whether the item reports an active full-text index.'),
     leaf0_missing: z
       .boolean()
       .optional()
       .describe('Whether the first OCR page is missing from the index.'),
-    matches_truncated: z
+    truncated: z
       .boolean()
-      .describe('True when the API returned more matches than max_matches.'),
-    matches: z.array(
-      z.object({
-        text: z.string().describe('The matching OCR passage, with matched words marked by triple braces.'),
-        pages: z.array(
-          z.object({
-            scan_leaf_number: z
-              .number()
-              .describe('Scan leaf number returned by inside.php; it is not itself the printed page number.'),
-            bookreader_page_index: z
-              .number()
-              .optional()
-              .describe('Zero-based visible page index after excluding leaves suppressed by scandata.xml.'),
-            printed_page_number: z
-              .string()
-              .optional()
-              .describe('Printed page label recorded in scandata.xml; absent when the scan metadata has no label.'),
-            page_url: z
-              .string()
-              .optional()
-              .describe('Direct BookReader URL for the visible page, when the scan leaf mapping is available.'),
-            page_width: z.number().optional(),
-            page_height: z.number().optional(),
-            boxes: z.array(
+      .describe('True when more matching passages exist than max_matches permits.'),
+    matches: z
+      .array(
+        z.object({
+          text: z
+            .string()
+            .describe('The matching OCR passage, with matched words marked by triple braces.'),
+          pages: z
+            .array(
               z.object({
-                l: z.number().optional(),
-                t: z.number().optional(),
-                r: z.number().optional(),
-                b: z.number().optional(),
-              }),
-            ),
-          }),
-        ),
-      }),
-    ),
-    api_error: z.string().optional().describe('An error reported by the Archive full-text service.'),
+                scan_leaf_number: z
+                  .number()
+                  .describe('Scan leaf number returned by inside.php; it is not itself the printed page number.'),
+                bookreader_page_index: z
+                  .number()
+                  .optional()
+                  .describe(
+                    'Zero-based visible page index after excluding leaves suppressed by scandata.xml.',
+                  ),
+                printed_page_number: z
+                  .string()
+                  .optional()
+                  .describe(
+                    'Printed page label recorded in scandata.xml; absent when the scan metadata has no label.',
+                  ),
+                page_url: z
+                  .string()
+                  .optional()
+                  .describe(
+                    'Direct BookReader URL for the visible page, when the scan leaf mapping is available.',
+                  ),
+                page_width: z
+                  .number()
+                  .optional()
+                  .describe('Page image width in pixels, when supplied.'),
+                page_height: z
+                  .number()
+                  .optional()
+                  .describe('Page image height in pixels, when supplied.'),
+                boxes: z
+                  .array(
+                    z.object({
+                      l: z.number().optional().describe('Left coordinate of a word box.'),
+                      t: z.number().optional().describe('Top coordinate of a word box.'),
+                      r: z.number().optional().describe('Right coordinate of a word box.'),
+                      b: z.number().optional().describe('Bottom coordinate of a word box.'),
+                    }).describe('Bounding box around one matched word.'),
+                  )
+                  .describe('Word bounding boxes supplied by the OCR search index.'),
+              }).describe('A scanned page on which the matching passage occurs.'),
+            )
+            .describe('Scanned pages containing this matching passage.'),
+        }).describe('One matching OCR passage and its page locations.'),
+      )
+      .describe('OCR passages matching the phrase, with their scanned-page locations.'),
+    api_error: z
+      .string()
+      .optional()
+      .describe('An error reported by the Archive full-text service.'),
   }),
 
   errors: [
@@ -167,13 +191,17 @@ export const iaSearchInside = tool('ia_search_inside', {
       ...(result.indexed !== undefined && { indexed: result.indexed }),
       ...(result.leaf0Missing !== undefined && { leaf0_missing: result.leaf0Missing }),
       scandata_status: result.scanDataStatus ?? 'missing',
-      matches_truncated: result.matches.length > matches.length,
+      truncated: result.matches.length > matches.length,
       matches: matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
           scan_leaf_number: page.page,
-          ...(page.bookReaderIndex !== undefined && { bookreader_page_index: page.bookReaderIndex }),
-          ...(page.printedPageNumber !== undefined && { printed_page_number: page.printedPageNumber }),
+          ...(page.bookReaderIndex !== undefined && {
+            bookreader_page_index: page.bookReaderIndex,
+          }),
+          ...(page.printedPageNumber !== undefined && {
+            printed_page_number: page.printedPageNumber,
+          }),
           ...(page.pageUrl !== undefined && { page_url: page.pageUrl }),
           ...(page.pageWidth !== undefined && { page_width: page.pageWidth }),
           ...(page.pageHeight !== undefined && { page_height: page.pageHeight }),
@@ -195,7 +223,7 @@ export const iaSearchInside = tool('ia_search_inside', {
       `**Index status:** ${result.indexed === undefined ? 'not reported' : result.indexed ? 'available' : 'unavailable'}`,
       `**First OCR leaf missing:** ${result.leaf0_missing === undefined ? 'not reported' : result.leaf0_missing ? 'yes' : 'no'}`,
       `**Matches returned:** ${result.matches.length}`,
-      `**More matches available:** ${result.matches_truncated ? 'yes' : 'no'}`,
+      `**More matches available:** ${result.truncated ? 'yes' : 'no'}`,
     ];
 
     result.matches.forEach((match, index) => {
@@ -210,9 +238,14 @@ export const iaSearchInside = tool('ia_search_inside', {
       }
     });
 
-    if (result.matches.length === 0) lines.push('', 'No matching passages were returned by the full-text index.');
-    if (result.api_error) lines.push('', `**Archive service note:** ${escapeMarkdownInline(result.api_error)}`);
-    lines.push('', '_The printed page label is taken from scandata.xml when present. If scan metadata is unavailable, only the internal scan leaf is reported; no printed page number is inferred._');
+    if (result.matches.length === 0)
+      lines.push('', 'No matching passages were returned by the full-text index.');
+    if (result.api_error)
+      lines.push('', `**Archive service note:** ${escapeMarkdownInline(result.api_error)}`);
+    lines.push(
+      '',
+      '_The printed page label is taken from scandata.xml when present. If scan metadata is unavailable, only the internal scan leaf is reported; no printed page number is inferred._',
+    );
     return [{ type: 'text', text: lines.join('\n') }];
   },
 });
