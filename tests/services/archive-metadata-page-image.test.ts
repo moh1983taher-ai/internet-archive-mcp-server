@@ -3,8 +3,8 @@
  * @module tests/services/archive-metadata-page-image.test
  */
 
-import { notFound } from '@cyanheads/mcp-ts-core/errors';
 import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
+import { notFound } from '@cyanheads/mcp-ts-core/errors';
 import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
 import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,9 +50,7 @@ describe('ArchiveMetadataService.getPageImage', () => {
           { headers: { 'content-type': 'application/json' } },
         ),
       )
-      .mockResolvedValueOnce(
-        new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }),
-      );
+      .mockResolvedValueOnce(new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }));
 
     const result = await buildService().getPageImage(
       'book_identifier',
@@ -87,9 +85,7 @@ describe('ArchiveMetadataService.getPageImage', () => {
           headers: { 'content-type': 'application/json' },
         }),
       )
-      .mockResolvedValueOnce(
-        new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }),
-      );
+      .mockResolvedValueOnce(new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }));
 
     const result = await buildService().getPageImage(
       'book_identifier',
@@ -125,9 +121,7 @@ describe('ArchiveMetadataService.getPageImage', () => {
           statusCode: 404,
         }),
       )
-      .mockResolvedValueOnce(
-        new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }),
-      );
+      .mockResolvedValueOnce(new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }));
 
     const result = await buildService().getPageImage(
       'book_identifier',

@@ -494,8 +494,10 @@ export class ArchiveMetadataService {
         } catch (err) {
           if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
           const status = statusOf(err);
-          const invalidImage = err instanceof McpError && err.data?.reason === 'page_image_unavailable';
-          const memberUnavailable = status === 400 || status === 404 || status === 410 || status === 422;
+          const invalidImage =
+            err instanceof McpError && err.data?.reason === 'page_image_unavailable';
+          const memberUnavailable =
+            status === 400 || status === 404 || status === 410 || status === 422;
           const upstreamTransient =
             status === 408 ||
             status === 425 ||
@@ -524,10 +526,7 @@ export class ArchiveMetadataService {
               },
             );
           }
-          if (
-            preference === 'jp2' ||
-            (!memberUnavailable && !invalidImage && !upstreamTransient)
-          ) {
+          if (preference === 'jp2' || (!memberUnavailable && !invalidImage && !upstreamTransient)) {
             throw err;
           }
           ctx.log.warning('JP2 page member unavailable; falling back to BookReader', {
@@ -535,21 +534,22 @@ export class ArchiveMetadataService {
             doc,
             scanLeafNumber,
             status: status ?? null,
-            reason: invalidImage ? 'invalid_image_response' : upstreamTransient ? 'upstream_failure' : 'member_not_found',
+            reason: invalidImage
+              ? 'invalid_image_response'
+              : upstreamTransient
+                ? 'upstream_failure'
+                : 'member_not_found',
           });
         }
       } else if (preference === 'jp2') {
-        throw notFound(
-          'The item manifest has no accessible JP2 ZIP archive for this document.',
-          {
-            reason: 'page_image_not_found',
-            identifier,
-            doc,
-            recovery: {
-              hint: 'Use source auto or bookreader, or verify the document key with ia_get_item.',
-            },
+        throw notFound('The item manifest has no accessible JP2 ZIP archive for this document.', {
+          reason: 'page_image_not_found',
+          identifier,
+          doc,
+          recovery: {
+            hint: 'Use source auto or bookreader, or verify the document key with ia_get_item.',
           },
-        );
+        });
       }
     }
 
