@@ -134,7 +134,7 @@ describe('iaSearchInside', () => {
       'Scan leaf 14',
       'BookReader index 13',
       'printed page 12',
-      'Scan metadata: available',
+      '**Scan metadata:** available',
       '2134 × 3328',
       '"l":10',
       'diagnostic',
