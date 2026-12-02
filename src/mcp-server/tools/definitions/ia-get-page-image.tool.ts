@@ -175,6 +175,9 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
   },
 
   format: (result) => [
+    // First text block: structured result consumed by app.ontoolresult.
+    { type: 'text', text: JSON.stringify(result) },
+    // Second text block: complete fallback for hosts that do not render MCP Apps.
     {
       type: 'text',
       text: [
@@ -191,10 +194,10 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
           ? `**Image dimensions:** ${result.image_width} × ${result.image_height}`
           : undefined,
         `**Image URL:** ${result.image_url}`,
-        'The scanned page is attached above as an image content block. Use the linked page-image UI to attach the actual file to the conversation for visual reading.',
+        'The scanned page is attached above as an image content block. Use the linked page-image UI to send the actual image to the conversation for visual reading.',
       ]
         .filter((line): line is string => line !== undefined)
-        .join('\n'),
+        .join('\\n'),
     },
-  ],
+  ]
 });
