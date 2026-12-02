@@ -11,16 +11,16 @@ export interface InsidePageBox {
 }
 
 export interface InsideSearchPage {
+  /** BookReader's zero-based accessible-page index, resolved from scandata leafNum. */
+  bookReaderIndex?: number;
   boxes: InsidePageBox[];
   page: number;
   pageHeight?: number;
-  pageWidth?: number;
-  /** BookReader's zero-based accessible-page index, resolved from scandata leafNum. */
-  bookReaderIndex?: number;
-  /** Printed page label stored in scandata.xml; it may be absent or non-numeric. */
-  printedPageNumber?: string;
   /** Exact BookReader page URL, based on the accessible index rather than a guessed page label. */
   pageUrl?: string;
+  pageWidth?: number;
+  /** Printed page label stored in scandata.xml; it may be absent or non-numeric. */
+  printedPageNumber?: string;
 }
 
 export interface InsideSearchMatch {
@@ -40,10 +40,7 @@ export interface InsideSearchResponse {
 
 /** Archive data-node hostnames only; never let item metadata direct requests to another host. */
 export function isArchiveDataNode(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^ia[0-9]+(?:\.[a-z0-9-]+)*\.archive\.org$/i.test(value)
-  );
+  return typeof value === 'string' && /^ia[0-9]+(?:\.[a-z0-9-]+)*\.archive\.org$/i.test(value);
 }
 
 /** Construct the official inside.php request with every parameter safely URL-encoded. */
@@ -126,7 +123,9 @@ export function parseScanDataPageMap(xml: string): Map<number, ScanPageReference
   let accessibleIndex = 0;
   let match: RegExpExecArray | null;
 
-  while ((match = pagePattern.exec(xml)) !== null) {
+  while (true) {
+    match = pagePattern.exec(xml);
+    if (match === null) break;
     const attributes = match[1] ?? '';
     const content = match[2] ?? '';
     const leafMatch = /\bleafNum\s*=\s*(["'])(\d+)\1/i.exec(attributes);
@@ -135,14 +134,14 @@ export function parseScanDataPageMap(xml: string): Map<number, ScanPageReference
     const leafNumber = Number(leafMatch[2] ?? '');
     if (!Number.isSafeInteger(leafNumber)) continue;
 
-    const accessMatch =
-      /<addToAccessFormats\b[^>]*>([\s\S]*?)<\/addToAccessFormats\s*>/i.exec(content);
+    const accessMatch = /<addToAccessFormats\b[^>]*>([\s\S]*?)<\/addToAccessFormats\s*>/i.exec(
+      content,
+    );
     const isSuppressed =
       accessMatch !== null && decodeXmlText(accessMatch[1] ?? '').toLowerCase() === 'false';
     if (isSuppressed) continue;
 
-    const printedMatch =
-      /<pageNumber\b[^>]*>([\s\S]*?)<\/pageNumber\s*>/i.exec(content);
+    const printedMatch = /<pageNumber\b[^>]*>([\s\S]*?)<\/pageNumber\s*>/i.exec(content);
     const printedPageNumber = printedMatch ? decodeXmlText(printedMatch[1] ?? '') : '';
 
     // Match BookReader's leafNumToIndex: the first accessible entry for a leaf wins.
@@ -177,7 +176,7 @@ export function attachScanPageReferences(
           ...page,
           bookReaderIndex: reference.bookReaderIndex,
           ...(reference.printedPageNumber && { printedPageNumber: reference.printedPageNumber }),
-          pageUrl: 'https://archive.org/details/' + book + '/page/n' + reference.bookReaderIndex + '/mode/1up',
+          pageUrl: `https://archive.org/details/${book}/page/n${reference.bookReaderIndex}/mode/1up`,
         };
       }),
     })),
@@ -185,7 +184,8 @@ export function attachScanPageReferences(
 }
 
 const finiteInteger = (value: unknown): number | undefined => {
-  const number = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  const number =
+    typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
   return Number.isSafeInteger(number) && number >= 0 ? number : undefined;
 };
 

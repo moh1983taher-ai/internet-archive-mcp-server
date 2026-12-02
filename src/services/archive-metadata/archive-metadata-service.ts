@@ -30,16 +30,16 @@ import {
   transportError,
   transportFailure,
 } from '../upstream-errors.js';
-import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
-import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 import {
-  buildInsideSearchUrl,
-  isArchiveDataNode,
   attachScanPageReferences,
+  buildInsideSearchUrl,
+  type InsideSearchResponse,
+  isArchiveDataNode,
   parseInsideSearchResponse,
   parseScanDataPageMap,
-  type InsideSearchResponse,
 } from './inside-search.js';
+import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
+import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
 /** Cursor lifetime in seconds; records contain identity and decoder positions, never text. */
 const CURSOR_TTL = 3_600;
@@ -279,7 +279,8 @@ export class ArchiveMetadataService {
         return /(?:^|_)scandata\.xml$/i.test(name) || format === 'scandata';
       });
       const scanDataName =
-        typeof scanDataFile === 'object' && scanDataFile !== null &&
+        typeof scanDataFile === 'object' &&
+        scanDataFile !== null &&
         typeof (scanDataFile as Record<string, unknown>).name === 'string'
           ? ((scanDataFile as Record<string, unknown>).name as string)
           : undefined;
