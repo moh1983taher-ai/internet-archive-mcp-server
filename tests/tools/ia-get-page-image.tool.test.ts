@@ -85,12 +85,13 @@ describe('iaGetPageImage', () => {
     expect(result.structuredContent).not.toHaveProperty('base64');
   });
 
-  it('describes automatic text-only visual reading without a user button', () => {
+  it('describes automatic direct image handoff and text-only results', () => {
     expect(iaGetPageImage.description).toContain(
-      'automatically uploads the image to the current conversation',
+      'automatically sends the original image block',
     );
-    expect(iaGetPageImage.description).toContain('no user button is required');
-    expect(iaGetPageImage.description).toContain('the page image is not displayed');
+    expect(iaGetPageImage.description).toContain('without a button');
+    expect(iaGetPageImage.description).toContain('return only the corrected text');
+    expect(iaGetPageImage.description).toContain('image is an attachment');
   });
 
   it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
