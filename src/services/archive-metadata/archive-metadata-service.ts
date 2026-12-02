@@ -35,7 +35,9 @@ import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from 
 import {
   buildInsideSearchUrl,
   isArchiveDataNode,
+  attachScanPageReferences,
   parseInsideSearchResponse,
+  parseScanDataPageMap,
   type InsideSearchResponse,
 } from './inside-search.js';
 
@@ -268,16 +270,30 @@ export class ArchiveMetadataService {
           ? raw.d2
           : undefined;
       const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
+      const files = Array.isArray(raw.files) ? raw.files : [];
+      const scanDataFile = files.find((entry: unknown) => {
+        if (typeof entry !== 'object' || entry === null) return false;
+        const file = entry as Record<string, unknown>;
+        const name = typeof file.name === 'string' ? file.name : '';
+        const format = typeof file.format === 'string' ? file.format.toLowerCase() : '';
+        return /(?:^|_)scandata\\.xml$/i.test(name) || format === 'scandata';
+      });
+      const scanDataName =
+        typeof scanDataFile === 'object' && scanDataFile !== null &&
+        typeof (scanDataFile as Record<string, unknown>).name === 'string'
+          ? ((scanDataFile as Record<string, unknown>).name as string)
+          : undefined;
+
       if (!host || !dir) {
         throw serviceUnavailable(
           'The Internet Archive Metadata API did not provide a usable data-node location.',
           unavailable(ctx),
         );
       }
-      return { host, dir };
+      return { host, dir, scanDataName };
     });
 
-    return this.retry(INSIDE_API, ctx, deadline, async (signal) => {
+    const searchResult = await this.retry(INSIDE_API, ctx, deadline, async (signal) => {
       let url: string;
       try {
         url = buildInsideSearchUrl(routing.host, identifier, doc, routing.dir, query);
@@ -308,6 +324,38 @@ export class ArchiveMetadataService {
         );
       }
     });
+
+    // Search results report scan leaf numbers. Resolve them to BookReader's accessible index
+    // and printed labels when the item carries scandata.xml; do not guess when it does not.
+    if (!routing.scanDataName) {
+      return { ...searchResult, scanDataStatus: 'missing' };
+    }
+
+    const scanDataUrl = `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/${encodeURIComponent(routing.scanDataName)}`;
+    try {
+      const response = await fetchWithTimeout(scanDataUrl, deadline.nextTimeoutMs(), ctx, {
+        headers: this.headers,
+        signal: ctx.signal,
+      });
+      const xml = await response.text();
+      if (isHtmlPage(xml) || !/<pageData\\b/i.test(xml)) {
+        ctx.log.warn('Scandata file was not readable XML', {
+          identifier,
+          scanDataFile: routing.scanDataName,
+        });
+        return { ...searchResult, scanDataStatus: 'unavailable' };
+      }
+      const pageMap = parseScanDataPageMap(xml);
+      return attachScanPageReferences(searchResult, pageMap, identifier);
+    } catch (err) {
+      if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+      ctx.log.warn('Could not resolve Search Inside leaves against scandata', {
+        identifier,
+        scanDataFile: routing.scanDataName,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { ...searchResult, scanDataStatus: 'unavailable' };
+    }
   }
 
   /**

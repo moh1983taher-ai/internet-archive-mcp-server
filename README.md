@@ -40,7 +40,7 @@ The Wayback Machine and Internet Archive library (125M+ items). Find and fetch a
 | `ia_search_items` | Search the IA library (125M+ items) by keyword and metadata filters |
 | `ia_get_item` | Retrieve full metadata and file manifest for an Archive item |
 | `ia_get_text` | Retrieve readable OCR text from a text item, with paging, or starting at a phrase's first match (`find`) |
-| `ia_search_inside` | Search inside a scanned book and return matching OCR passages, internal page positions, page dimensions, and word coordinates |
+| `ia_search_inside` | Search inside a scanned book and return matching OCR passages, mapped BookReader page links, printed labels from scandata.xml, page dimensions, and word coordinates |
 
 ### Resources
 

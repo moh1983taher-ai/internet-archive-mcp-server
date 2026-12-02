@@ -15,6 +15,12 @@ export interface InsideSearchPage {
   page: number;
   pageHeight?: number;
   pageWidth?: number;
+  /** BookReader's zero-based accessible-page index, resolved from scandata leafNum. */
+  bookReaderIndex?: number;
+  /** Printed page label stored in scandata.xml; it may be absent or non-numeric. */
+  printedPageNumber?: string;
+  /** Exact BookReader page URL, based on the accessible index rather than a guessed page label. */
+  pageUrl?: string;
 }
 
 export interface InsideSearchMatch {
@@ -29,6 +35,7 @@ export interface InsideSearchResponse {
   leaf0Missing?: boolean;
   matches: InsideSearchMatch[];
   pageCount?: number;
+  scanDataStatus?: 'available' | 'missing' | 'unavailable';
 }
 
 /** Archive data-node hostnames only; never let item metadata direct requests to another host. */
@@ -77,6 +84,100 @@ export function buildInsideSearchUrl(
     callback: 'iaCallback',
   }).toString();
   return url.toString();
+}
+
+
+export interface ScanPageReference {
+  /** Monotonically increasing page index in BookReader, excluding suppressed leaves. */
+  bookReaderIndex: number;
+  /** Printed page label, as recorded by the Archive. */
+  printedPageNumber?: string;
+}
+
+/** Decode the small set of XML entities that may occur in a page-number label. */
+function decodeXmlText(value: string): string {
+  return value
+    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    .replace(/&#(\\d+);/g, (_match, decimal: string) =>
+      String.fromCodePoint(Number.parseInt(decimal, 10)),
+    )
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .trim();
+}
+
+/**
+ * Parse the pageData entries in scandata.xml and reproduce BookReader's page-index rules:
+ * every leaf is visible except one explicitly marked addToAccessFormats=false. The inside.php
+ * par[].page value is the scan leaf number, not the accessible page index.
+ */
+export function parseScanDataPageMap(xml: string): Map<number, ScanPageReference> {
+  const pages = new Map<number, ScanPageReference>();
+  const pagePattern = /<page\\b([^>]*)>([\\s\\S]*?)<\\/page\\s*>/gi;
+  let accessibleIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pagePattern.exec(xml)) !== null) {
+    const [, attributes, content] = match;
+    const leafMatch = /\\bleafNum\\s*=\\s*(["'])(\\d+)\\1/i.exec(attributes);
+    if (!leafMatch) continue;
+
+    const leafNumber = Number(leafMatch[2]);
+    if (!Number.isSafeInteger(leafNumber)) continue;
+
+    const accessMatch =
+      /<addToAccessFormats\\b[^>]*>([\\s\\S]*?)<\\/addToAccessFormats\\s*>/i.exec(content);
+    const isSuppressed = accessMatch !== null && decodeXmlText(accessMatch[1]).toLowerCase() === 'false';
+    if (isSuppressed) continue;
+
+    const printedMatch =
+      /<pageNumber\\b[^>]*>([\\s\\S]*?)<\\/pageNumber\\s*>/i.exec(content);
+    const printedPageNumber = printedMatch ? decodeXmlText(printedMatch[1]) : '';
+
+    // Match BookReader's leafNumToIndex: the first accessible entry for a leaf wins.
+    if (!pages.has(leafNumber)) {
+      pages.set(leafNumber, {
+        bookReaderIndex: accessibleIndex,
+        ...(printedPageNumber && { printedPageNumber }),
+      });
+    }
+    accessibleIndex += 1;
+  }
+
+  return pages;
+}
+
+/** Resolve inside.php leaf numbers against the accessible page sequence in scandata.xml. */
+export function attachScanPageReferences(
+  response: InsideSearchResponse,
+  pageMap: Map<number, ScanPageReference>,
+  identifier: string,
+): InsideSearchResponse {
+  const book = encodeURIComponent(identifier);
+  return {
+    ...response,
+    scanDataStatus: 'available',
+    matches: response.matches.map((match) => ({
+      ...match,
+      pages: match.pages.map((page) => {
+        const reference = pageMap.get(page.page);
+        if (!reference) return page;
+        return {
+          ...page,
+          bookReaderIndex: reference.bookReaderIndex,
+          ...(reference.printedPageNumber && { printedPageNumber: reference.printedPageNumber }),
+          pageUrl: `https://archive.org/details/${book}/page/n${reference.bookReaderIndex}/mode/1up`,
+        };
+      }),
+    })),
+  };
 }
 
 const finiteInteger = (value: unknown): number | undefined => {

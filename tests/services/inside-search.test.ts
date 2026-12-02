@@ -3,6 +3,8 @@ import {
   buildInsideSearchUrl,
   isArchiveDataNode,
   parseInsideSearchResponse,
+  parseScanDataPageMap,
+  attachScanPageReferences,
 } from '@/services/archive-metadata/inside-search.js';
 
 describe('inside.php request construction', () => {
@@ -93,5 +95,68 @@ describe('inside.php response parsing', () => {
 
   it('rejects malformed response bodies', () => {
     expect(() => parseInsideSearchResponse('<html>not JSON</html>')).toThrow(/no JSON object/);
+  });
+});
+
+
+describe('scandata page mapping', () => {
+  it('maps scan leaf numbers to visible BookReader indexes and printed labels', () => {
+    const xml = `<?xml version="1.0"?>
+      <book>
+        <pageData>
+          <page leafNum="0"><pageNumber></pageNumber><addToAccessFormats>true</addToAccessFormats></page>
+          <page leafNum="1"><pageNumber>i</pageNumber></page>
+          <page leafNum="2"><pageNumber>Calibration</pageNumber><addToAccessFormats>false</addToAccessFormats></page>
+          <page leafNum="3"><pageNumber>1</pageNumber><addToAccessFormats>true</addToAccessFormats></page>
+          <page leafNum="4"><pageNumber>2</pageNumber></page>
+        </pageData>
+      </book>`;
+    const map = parseScanDataPageMap(xml);
+
+    expect(map.get(0)).toEqual({ bookReaderIndex: 0 });
+    expect(map.get(1)).toEqual({ bookReaderIndex: 1, printedPageNumber: 'i' });
+    expect(map.has(2)).toBe(false);
+    expect(map.get(3)).toEqual({ bookReaderIndex: 2, printedPageNumber: '1' });
+    expect(map.get(4)).toEqual({ bookReaderIndex: 3, printedPageNumber: '2' });
+  });
+
+  it('does not suppress a leaf when addToAccessFormats is absent', () => {
+    const map = parseScanDataPageMap(
+      '<pageData><page leafNum="8"><pageNumber>v</pageNumber></page></pageData>',
+    );
+    expect(map.get(8)).toEqual({ bookReaderIndex: 0, printedPageNumber: 'v' });
+  });
+
+  it('adds a stable BookReader URL using the accessible index, not the printed label', () => {
+    const resolved = attachScanPageReferences(
+      {
+        matches: [{
+          text: 'match',
+          pages: [{ page: 3, boxes: [] }, { page: 7, boxes: [] }],
+        }],
+      },
+      new Map([
+        [3, { bookReaderIndex: 2, printedPageNumber: '1' }],
+        [7, { bookReaderIndex: 6 }],
+      ]),
+      'book id',
+    );
+
+    expect(resolved.scanDataStatus).toBe('available');
+    expect(resolved.matches[0].pages).toEqual([
+      {
+        page: 3,
+        boxes: [],
+        bookReaderIndex: 2,
+        printedPageNumber: '1',
+        pageUrl: 'https://archive.org/details/book%20id/page/n2/mode/1up',
+      },
+      {
+        page: 7,
+        boxes: [],
+        bookReaderIndex: 6,
+        pageUrl: 'https://archive.org/details/book%20id/page/n6/mode/1up',
+      },
+    ]);
   });
 });

@@ -61,6 +61,9 @@ export const iaSearchInside = tool('ia_search_inside', {
     query: z.string().describe('The search phrase supplied by the caller.'),
     book_url: z.string().describe('Link to the Internet Archive book viewer.'),
     page_count: z.number().optional().describe('Number of OCR pages indexed for this document.'),
+    scandata_status: z
+      .enum(['available', 'missing', 'unavailable'])
+      .describe('Whether scan metadata was available to map OCR leaves to visible pages and printed page labels.'),
     body_length: z.number().optional().describe('Length of the indexed OCR text.'),
     indexed: z.boolean().optional().describe('Whether the item reports an active full-text index.'),
     leaf0_missing: z
@@ -75,9 +78,21 @@ export const iaSearchInside = tool('ia_search_inside', {
         text: z.string().describe('The matching OCR passage, with matched words marked by triple braces.'),
         pages: z.array(
           z.object({
-            ocr_page_number: z
+            scan_leaf_number: z
               .number()
-              .describe('Internal OCR/scan page number; not necessarily the printed page number.'),
+              .describe('Scan leaf number returned by inside.php; it is not itself the printed page number.'),
+            bookreader_page_index: z
+              .number()
+              .optional()
+              .describe('Zero-based visible page index after excluding leaves suppressed by scandata.xml.'),
+            printed_page_number: z
+              .string()
+              .optional()
+              .describe('Printed page label recorded in scandata.xml; absent when the scan metadata has no label.'),
+            page_url: z
+              .string()
+              .optional()
+              .describe('Direct BookReader URL for the visible page, when the scan leaf mapping is available.'),
             page_width: z.number().optional(),
             page_height: z.number().optional(),
             boxes: z.array(
@@ -151,11 +166,15 @@ export const iaSearchInside = tool('ia_search_inside', {
       ...(result.bodyLength !== undefined && { body_length: result.bodyLength }),
       ...(result.indexed !== undefined && { indexed: result.indexed }),
       ...(result.leaf0Missing !== undefined && { leaf0_missing: result.leaf0Missing }),
+      scandata_status: result.scanDataStatus ?? 'missing',
       matches_truncated: result.matches.length > matches.length,
       matches: matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
-          ocr_page_number: page.page,
+          scan_leaf_number: page.page,
+          ...(page.bookReaderIndex !== undefined && { bookreader_page_index: page.bookReaderIndex }),
+          ...(page.printedPageNumber !== undefined && { printed_page_number: page.printedPageNumber }),
+          ...(page.pageUrl !== undefined && { page_url: page.pageUrl }),
           ...(page.pageWidth !== undefined && { page_width: page.pageWidth }),
           ...(page.pageHeight !== undefined && { page_height: page.pageHeight }),
           boxes: page.boxes,
@@ -171,6 +190,7 @@ export const iaSearchInside = tool('ia_search_inside', {
       `**Document:** ${escapeMarkdownInline(result.doc)}`,
       `**Search phrase:** ${escapeMarkdownInline(result.query)}`,
       `**OCR pages indexed:** ${result.page_count?.toLocaleString() ?? 'not reported'}`,
+      `**Scan metadata:** ${result.scandata_status}`,
       `**Indexed OCR text length:** ${result.body_length?.toLocaleString() ?? 'not reported'}`,
       `**Index status:** ${result.indexed === undefined ? 'not reported' : result.indexed ? 'available' : 'unavailable'}`,
       `**First OCR leaf missing:** ${result.leaf0_missing === undefined ? 'not reported' : result.leaf0_missing ? 'yes' : 'no'}`,
@@ -182,7 +202,9 @@ export const iaSearchInside = tool('ia_search_inside', {
       lines.push('', `**Match ${index + 1}:**`, escapeMarkdownInline(match.text));
       for (const page of match.pages) {
         lines.push(
-          `- OCR page ${page.ocr_page_number}${page.page_width && page.page_height ? ` (${page.page_width} × ${page.page_height})` : ''}`,
+          `- Scan leaf ${page.scan_leaf_number}${page.bookreader_page_index !== undefined ? ` → BookReader index ${page.bookreader_page_index}` : ''}${page.printed_page_number ? ` → printed page ${escapeMarkdownInline(page.printed_page_number)}` : ''}`,
+          ...(page.page_url ? [`  Page link: ${page.page_url}`] : []),
+          `  Dimensions: ${page.page_width ?? 'unknown'} × ${page.page_height ?? 'unknown'}`,
           `  Word boxes: ${escapeMarkdownInline(JSON.stringify(page.boxes))}`,
         );
       }
@@ -190,7 +212,7 @@ export const iaSearchInside = tool('ia_search_inside', {
 
     if (result.matches.length === 0) lines.push('', 'No matching passages were returned by the full-text index.');
     if (result.api_error) lines.push('', `**Archive service note:** ${escapeMarkdownInline(result.api_error)}`);
-    lines.push('', '_OCR page numbers are not treated as printed page numbers without scan verification._');
+    lines.push('', '_The printed page label is taken from scandata.xml when present. If scan metadata is unavailable, only the internal scan leaf is reported; no printed page number is inferred._');
     return [{ type: 'text', text: lines.join('\n') }];
   },
 });
