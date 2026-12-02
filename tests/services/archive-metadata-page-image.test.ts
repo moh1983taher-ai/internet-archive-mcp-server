@@ -3,6 +3,7 @@
  * @module tests/services/archive-metadata-page-image.test
  */
 
+import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
 import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
 import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
 import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
@@ -103,6 +104,45 @@ describe('ArchiveMetadataService.getPageImage', () => {
 
     expect(fetchWithTimeout).toHaveBeenCalledTimes(2);
     expect(fetchWithTimeout.mock.calls[1][0]).toBe(
+      'https://archive.org/download/book_identifier/page/n159_large.jpg',
+    );
+    expect(result.source).toBe('bookreader');
+  });
+
+  it('falls back to BookReader when the individual JP2 ZIP member is unavailable', async () => {
+    fetchWithTimeout
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            result: [{ name: 'Book Title_jp2.zip', format: 'Single Page Processed JP2 ZIP' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+      )
+      .mockRejectedValueOnce(
+        new McpError(JsonRpcErrorCode.NotFound, 'The requested archive member was not found.', {
+          status: 404,
+          statusCode: 404,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }),
+      );
+
+    const result = await buildService().getPageImage(
+      'book_identifier',
+      'Book Title',
+      162,
+      159,
+      'auto',
+      'large',
+      createMockContext(),
+      deadline(),
+    );
+
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(3);
+    expect(fetchWithTimeout.mock.calls[1][0]).toContain('Book%20Title_0162.jp2&ext=jpg');
+    expect(fetchWithTimeout.mock.calls[2][0]).toBe(
       'https://archive.org/download/book_identifier/page/n159_large.jpg',
     );
     expect(result.source).toBe('bookreader');
