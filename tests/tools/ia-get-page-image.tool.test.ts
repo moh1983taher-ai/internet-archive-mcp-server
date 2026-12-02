@@ -32,40 +32,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   (getArchiveMetadataService as ReturnType<typeof vi.fn>).mockReturnValue(mockService);
   mockService.getPageImage.mockResolvedValue(sampleImage);
-  it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
-    expect(iaGetPageImage._meta).toMatchObject({
-      ui: { resourceUri: 'ui://internet-archive/page-image.html' },
-      'ui/resourceUri': 'ui://internet-archive/page-image.html',
-    });
-  });
-
-  it('formats structured metadata first for the linked image UI', async () => {
-    const result = await runToolContract(iaGetPageImage, {
-      identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
-      bookreader_page_index: 162,
-    });
-
-    const textBlocks = result.content.filter(
-      (block): block is { type: 'text'; text: string } => block.type === 'text',
-    );
-    expect(textBlocks).toHaveLength(2);
-    expect(JSON.parse(textBlocks[0].text)).toMatchObject({
-      identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
-      bookreader_page_index: 162,
-      image_source: 'jp2',
-      mime_type: 'image/jpeg',
-    });
-    expect(textBlocks[1].text).toContain('Image URL');
-    expect(result.content[0]).toMatchObject({
-      type: 'image',
-      mimeType: 'image/jpeg',
-    });
-  });
-
 });
 
 describe('iaGetPageImage', () => {
@@ -117,5 +83,39 @@ describe('iaGetPageImage', () => {
     expect(result.content.some((block) => block.type === 'image')).toBe(true);
     expect(result.content.some((block) => block.type === 'text')).toBe(true);
     expect(result.structuredContent).not.toHaveProperty('base64');
+  });
+
+  it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
+    expect(iaGetPageImage._meta).toMatchObject({
+      ui: { resourceUri: 'ui://internet-archive/page-image.html' },
+      'ui/resourceUri': 'ui://internet-archive/page-image.html',
+    });
+  });
+
+  it('formats structured metadata first for the linked image UI', async () => {
+    const result = await runToolContract(iaGetPageImage, {
+      identifier: 'book_identifier',
+      doc: 'Book Title',
+      scan_leaf_number: 162,
+      bookreader_page_index: 162,
+    });
+
+    const textBlocks = result.content.filter(
+      (block): block is { type: 'text'; text: string } => block.type === 'text',
+    );
+    expect(textBlocks).toHaveLength(2);
+    expect(JSON.parse(textBlocks[0].text)).toMatchObject({
+      identifier: 'book_identifier',
+      doc: 'Book Title',
+      scan_leaf_number: 162,
+      bookreader_page_index: 162,
+      image_source: 'jp2',
+      mime_type: 'image/jpeg',
+    });
+    expect(textBlocks[1].text).toContain('Image URL');
+    expect(result.content[0]).toMatchObject({
+      type: 'image',
+      mimeType: 'image/jpeg',
+    });
   });
 });
