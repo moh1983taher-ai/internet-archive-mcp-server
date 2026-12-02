@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attachScanPageReferences,
   buildInsideSearchUrl,
   isArchiveDataNode,
   parseInsideSearchResponse,
   parseScanDataPageMap,
-  attachScanPageReferences,
 } from '@/services/archive-metadata/inside-search.js';
 
 describe('inside.php request construction', () => {
@@ -77,12 +77,14 @@ describe('inside.php response parsing', () => {
     expect(result.leaf0Missing).toBe(true);
     expect(result.matches[0]).toEqual({
       text: 'A phrase {{{matched}}} in context',
-      pages: [{
-        page: 14,
-        pageWidth: 2134,
-        pageHeight: 3328,
-        boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
-      }],
+      pages: [
+        {
+          page: 14,
+          pageWidth: 2134,
+          pageHeight: 3328,
+          boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
+        },
+      ],
     });
   });
 
@@ -97,7 +99,6 @@ describe('inside.php response parsing', () => {
     expect(() => parseInsideSearchResponse('<html>not JSON</html>')).toThrow(/no JSON object/);
   });
 });
-
 
 describe('scandata page mapping', () => {
   it('maps scan leaf numbers to visible BookReader indexes and printed labels', () => {
@@ -130,10 +131,15 @@ describe('scandata page mapping', () => {
   it('adds a stable BookReader URL using the accessible index, not the printed label', () => {
     const resolved = attachScanPageReferences(
       {
-        matches: [{
-          text: 'match',
-          pages: [{ page: 3, boxes: [] }, { page: 7, boxes: [] }],
-        }],
+        matches: [
+          {
+            text: 'match',
+            pages: [
+              { page: 3, boxes: [] },
+              { page: 7, boxes: [] },
+            ],
+          },
+        ],
       },
       new Map([
         [3, { bookReaderIndex: 2, printedPageNumber: '1' }],
