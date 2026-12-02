@@ -86,7 +86,6 @@ export function buildInsideSearchUrl(
   return url.toString();
 }
 
-
 export interface ScanPageReference {
   /** Monotonically increasing page index in BookReader, excluding suppressed leaves. */
   bookReaderIndex: number;
@@ -96,15 +95,18 @@ export interface ScanPageReference {
 
 /** Decode the small set of XML entities that may occur in a page-number label. */
 function decodeXmlText(value: string): string {
+  const decodeCodePoint = (raw: string, radix: number): string => {
+    const point = Number.parseInt(raw, radix);
+    return Number.isInteger(point) && point >= 0 && point <= 0x10ffff
+      ? String.fromCodePoint(point)
+      : '';
+  };
+
   return value
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<[^>]*>/g, '')
-    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#(\\d+);/g, (_match, decimal: string) =>
-      String.fromCodePoint(Number.parseInt(decimal, 10)),
-    )
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => decodeCodePoint(hex, 16))
+    .replace(/&#(\d+);/g, (_match, decimal: string) => decodeCodePoint(decimal, 10))
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -120,25 +122,25 @@ function decodeXmlText(value: string): string {
  */
 export function parseScanDataPageMap(xml: string): Map<number, ScanPageReference> {
   const pages = new Map<number, ScanPageReference>();
-  const pagePattern = /<page\\b([^>]*)>([\\s\\S]*?)<\\/page\\s*>/gi;
+  const pagePattern = /<page\b([^>]*)>([\s\S]*?)<\/page\s*>/gi;
   let accessibleIndex = 0;
   let match: RegExpExecArray | null;
 
   while ((match = pagePattern.exec(xml)) !== null) {
     const [, attributes, content] = match;
-    const leafMatch = /\\bleafNum\\s*=\\s*(["'])(\\d+)\\1/i.exec(attributes);
+    const leafMatch = /\bleafNum\s*=\s*(["'])(\d+)\1/i.exec(attributes);
     if (!leafMatch) continue;
 
     const leafNumber = Number(leafMatch[2]);
     if (!Number.isSafeInteger(leafNumber)) continue;
 
     const accessMatch =
-      /<addToAccessFormats\\b[^>]*>([\\s\\S]*?)<\\/addToAccessFormats\\s*>/i.exec(content);
+      /<addToAccessFormats\b[^>]*>([\s\S]*?)<\/addToAccessFormats\s*>/i.exec(content);
     const isSuppressed = accessMatch !== null && decodeXmlText(accessMatch[1]).toLowerCase() === 'false';
     if (isSuppressed) continue;
 
     const printedMatch =
-      /<pageNumber\\b[^>]*>([\\s\\S]*?)<\\/pageNumber\\s*>/i.exec(content);
+      /<pageNumber\b[^>]*>([\s\S]*?)<\/pageNumber\s*>/i.exec(content);
     const printedPageNumber = printedMatch ? decodeXmlText(printedMatch[1]) : '';
 
     // Match BookReader's leafNumToIndex: the first accessible entry for a leaf wins.
@@ -173,7 +175,7 @@ export function attachScanPageReferences(
           ...page,
           bookReaderIndex: reference.bookReaderIndex,
           ...(reference.printedPageNumber && { printedPageNumber: reference.printedPageNumber }),
-          pageUrl: `https://archive.org/details/${book}/page/n${reference.bookReaderIndex}/mode/1up`,
+          pageUrl: 'https://archive.org/details/' + book + '/page/n' + reference.bookReaderIndex + '/mode/1up',
         };
       }),
     })),

@@ -276,7 +276,7 @@ export class ArchiveMetadataService {
         const file = entry as Record<string, unknown>;
         const name = typeof file.name === 'string' ? file.name : '';
         const format = typeof file.format === 'string' ? file.format.toLowerCase() : '';
-        return /(?:^|_)scandata\\.xml$/i.test(name) || format === 'scandata';
+        return /(?:^|_)scandata\.xml$/i.test(name) || format === 'scandata';
       });
       const scanDataName =
         typeof scanDataFile === 'object' && scanDataFile !== null &&
@@ -338,7 +338,7 @@ export class ArchiveMetadataService {
         signal: ctx.signal,
       });
       const xml = await response.text();
-      if (isHtmlPage(xml) || !/<pageData\\b/i.test(xml)) {
+      if (isHtmlPage(xml) || !/<pageData\b/i.test(xml)) {
         ctx.log.warn('Scandata file was not readable XML', {
           identifier,
           scanDataFile: routing.scanDataName,
