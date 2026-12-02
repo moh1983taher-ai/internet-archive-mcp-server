@@ -89,9 +89,9 @@ describe('iaGetPageImage', () => {
     expect(iaGetPageImage.description).toContain(
       'automatically sends the original image block',
     );
-    expect(iaGetPageImage.description).toContain('without a button');
+    expect(iaGetPageImage.description).toContain('hidden from the user');
     expect(iaGetPageImage.description).toContain('return only the corrected text');
-    expect(iaGetPageImage.description).toContain('image is an attachment');
+    expect(iaGetPageImage.description).toContain('returns only the corrected text');
   });
 
   it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
