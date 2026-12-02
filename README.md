@@ -180,7 +180,7 @@ For clients that use an MCP configuration file:
 {
   "mcpServers": {
     "internet-archive-mcp-server": {
-      "url": "https://<your-render-service>.onrender.com/mcp"
+      "url": "https://internet-archive-mcp-server.onrender.com/mcp"
     }
   }
 }
