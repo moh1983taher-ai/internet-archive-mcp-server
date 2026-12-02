@@ -80,54 +80,56 @@ export const iaSearchInside = tool('ia_search_inside', {
           .object({
             text: z
               .string()
-            .describe('The matching OCR passage, with matched words marked by triple braces.'),
+              .describe('The matching OCR passage, with matched words marked by triple braces.'),
             pages: z
               .array(
                 z
                   .object({
-                scan_leaf_number: z
-                  .number()
-                  .describe('Scan leaf number returned by inside.php; it is not itself the printed page number.'),
-                bookreader_page_index: z
-                  .number()
-                  .optional()
-                  .describe(
-                    'Zero-based visible page index after excluding leaves suppressed by scandata.xml.',
-                  ),
-                printed_page_number: z
-                  .string()
-                  .optional()
-                  .describe(
-                    'Printed page label recorded in scandata.xml; absent when the scan metadata has no label.',
-                  ),
-                page_url: z
-                  .string()
-                  .optional()
-                  .describe(
-                    'Direct BookReader URL for the visible page, when the scan leaf mapping is available.',
-                  ),
-                page_width: z
-                  .number()
-                  .optional()
-                  .describe('Page image width in pixels, when supplied.'),
-                page_height: z
-                  .number()
-                  .optional()
-                  .describe('Page image height in pixels, when supplied.'),
-                  boxes: z
-                    .array(
-                      z
-                        .object({
-                      l: z.number().optional().describe('Left coordinate of a word box.'),
-                      t: z.number().optional().describe('Top coordinate of a word box.'),
-                      r: z.number().optional().describe('Right coordinate of a word box.'),
-                      b: z.number().optional().describe('Bottom coordinate of a word box.'),
-                        })
-                        .describe('Bounding box around one matched word.'),
-                    )
-                    .describe('Word bounding boxes supplied by the OCR search index.'),
-                })
-                .describe('A scanned page on which the matching passage occurs.'),
+                    scan_leaf_number: z
+                      .number()
+                      .describe(
+                        'Scan leaf number returned by inside.php; it is not itself the printed page number.',
+                      ),
+                    bookreader_page_index: z
+                      .number()
+                      .optional()
+                      .describe(
+                        'Zero-based visible page index after excluding leaves suppressed by scandata.xml.',
+                      ),
+                    printed_page_number: z
+                      .string()
+                      .optional()
+                      .describe(
+                        'Printed page label recorded in scandata.xml; absent when the scan metadata has no label.',
+                      ),
+                    page_url: z
+                      .string()
+                      .optional()
+                      .describe(
+                        'Direct BookReader URL for the visible page, when the scan leaf mapping is available.',
+                      ),
+                    page_width: z
+                      .number()
+                      .optional()
+                      .describe('Page image width in pixels, when supplied.'),
+                    page_height: z
+                      .number()
+                      .optional()
+                      .describe('Page image height in pixels, when supplied.'),
+                    boxes: z
+                      .array(
+                        z
+                          .object({
+                            l: z.number().optional().describe('Left coordinate of a word box.'),
+                            t: z.number().optional().describe('Top coordinate of a word box.'),
+                            r: z.number().optional().describe('Right coordinate of a word box.'),
+                            b: z.number().optional().describe('Bottom coordinate of a word box.'),
+                          })
+                          .describe('Bounding box around one matched word.'),
+                      )
+                      .describe('Word bounding boxes supplied by the OCR search index.'),
+                  })
+                  .describe('A scanned page on which the matching passage occurs.'),
               )
               .describe('Scanned pages containing this matching passage.'),
           })
