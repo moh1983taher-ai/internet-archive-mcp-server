@@ -3,7 +3,7 @@ import {
   buildInsideSearchUrl,
   isArchiveDataNode,
   parseInsideSearchResponse,
-} from './inside-search.js';
+} from '@/services/archive-metadata/inside-search.js';
 
 describe('inside.php request construction', () => {
   it('accepts an Internet Archive data node and encodes every query parameter', () => {

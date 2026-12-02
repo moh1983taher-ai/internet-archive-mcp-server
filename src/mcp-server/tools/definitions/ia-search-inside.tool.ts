@@ -171,7 +171,11 @@ export const iaSearchInside = tool('ia_search_inside', {
       `**Document:** ${escapeMarkdownInline(result.doc)}`,
       `**Search phrase:** ${escapeMarkdownInline(result.query)}`,
       `**OCR pages indexed:** ${result.page_count?.toLocaleString() ?? 'not reported'}`,
-      `**Matches returned:** ${result.matches.length}${result.matches_truncated ? ' (more matches were available)' : ''}`,
+      `**Indexed OCR text length:** ${result.body_length?.toLocaleString() ?? 'not reported'}`,
+      `**Index status:** ${result.indexed === undefined ? 'not reported' : result.indexed ? 'available' : 'unavailable'}`,
+      `**First OCR leaf missing:** ${result.leaf0_missing === undefined ? 'not reported' : result.leaf0_missing ? 'yes' : 'no'}`,
+      `**Matches returned:** ${result.matches.length}`,
+      `**More matches available:** ${result.matches_truncated ? 'yes' : 'no'}`,
     ];
 
     result.matches.forEach((match, index) => {
@@ -179,6 +183,7 @@ export const iaSearchInside = tool('ia_search_inside', {
       for (const page of match.pages) {
         lines.push(
           `- OCR page ${page.ocr_page_number}${page.page_width && page.page_height ? ` (${page.page_width} × ${page.page_height})` : ''}`,
+          `  Word boxes: ${escapeMarkdownInline(JSON.stringify(page.boxes))}`,
         );
       }
     });

@@ -4,7 +4,7 @@ description: Use ia_* tools to investigate historical web pages or Internet Arch
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.5"
+  version: "1.6"
 ---
 
 ## Scope
@@ -29,6 +29,9 @@ Use historical captures to establish what a page said at a captured time, and li
 6. **Check search coverage before declaring an item absent.** An empty page can be past the last result. A broad search cannot expose results beyond the 10,000-result window; narrow by metadata to investigate the remaining set. A `date_from`/`date_to` range matches the publication `date` only and never returns an undated item; put an upload-time range in `query`, such as `publicdate:[2026-11-01 TO 2026-11-21]`. A snapshot page likewise cannot establish that a phrase is absent from the full archived page: read every page until `has_more` is false or search it with `find`, and note that the text comes from at most the capture's first 4 MiB.
 
 ## Workflows
+
+**Search inside a scanned book.** Take the item identifier from `ia_search_items`, then call `ia_search_inside` with a distinctive phrase. The tool searches the item's data-node `inside.php` index and returns the matching OCR passage, its `par[].page` positions, page dimensions, and word boxes. For a multi-document item, pass `doc` as the BookReader document prefix; when a filename such as `title_djvu.txt` or `title_abbyy.gz` is known, the suffix is removed from the inferred document key. An OCR page number is an index position, not a printed page number. Map it through the item's scan metadata and inspect the page image before citing printed pagination. A no-match response is limited to that document's full-text index; check other document prefixes and allow for OCR errors before concluding the phrase is absent.
+
 
 **Compare a page over time.** Survey history around the period in question (`collapse: "digest"`, with `status_filter: "200"` for content only, lists each change), choose captures on each side of the suspected change, then fetch them. Compare their resolved dates before comparing their text. Compare content by `digest`: a history row's `length` is the size of the compressed archive record, headers included, and differs between captures of the same content. If both requests resolve to the same capture, they provide one observation, not evidence of stability between two dates. Report the observed difference with the two replay URLs and the coverage limits.
 

@@ -1,7 +1,7 @@
 <div align="center">
   <h1>@cyanheads/internet-archive-mcp-server</h1>
   <p><b>Search the Wayback Machine and IA library (125M+ items), fetch archived snapshots, retrieve item metadata and full text via MCP. STDIO or Streamable HTTP.</b>
-  <div>5 Tools • 1 Item Resource • 1 Skill</div>
+  <div>6 Tools • 1 Item Resource • 1 Skill</div>
   </p>
 </div>
 
@@ -29,7 +29,7 @@
 
 ## Overview
 
-The Wayback Machine and Internet Archive library (125M+ items). Find and fetch archived snapshots of any URL, search the library by keyword and metadata, and retrieve item metadata, file manifests, and OCR text.
+The Wayback Machine and Internet Archive library (125M+ items). Find and fetch archived snapshots of any URL, search the library by keyword and metadata, and retrieve item metadata, file manifests, OCR text, and passages located inside scanned books.
 
 ### Tools
 
@@ -40,6 +40,7 @@ The Wayback Machine and Internet Archive library (125M+ items). Find and fetch a
 | `ia_search_items` | Search the IA library (125M+ items) by keyword and metadata filters |
 | `ia_get_item` | Retrieve full metadata and file manifest for an Archive item |
 | `ia_get_text` | Retrieve readable OCR text from a text item, with paging, or starting at a phrase's first match (`find`) |
+| `ia_search_inside` | Search inside a scanned book and return matching OCR passages, internal page positions, page dimensions, and word coordinates |
 
 ### Resources
 
