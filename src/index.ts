@@ -29,7 +29,15 @@ await createApp({
    * value; a deployment that sets it explicitly still wins.
    */
   sessionMode: 'stateless',
-  tools: [iaFindSnapshots, iaGetSnapshot, iaSearchItems, iaGetItem, iaGetText, iaSearchInside, iaGetPageImage],
+  tools: [
+    iaFindSnapshots,
+    iaGetSnapshot,
+    iaSearchItems,
+    iaGetItem,
+    iaGetText,
+    iaSearchInside,
+    iaGetPageImage,
+  ],
   resources: [iaItemResource],
   prompts: allPromptDefinitions,
   skills: 'skills',
