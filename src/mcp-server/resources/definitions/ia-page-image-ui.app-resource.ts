@@ -1,5 +1,5 @@
 /**
- * @fileoverview Automatic, invisible page-image handoff to ChatGPT vision.
+ * @fileoverview Automatic direct image handoff to ChatGPT vision.
  * @module mcp-server/resources/definitions/ia-page-image-ui.app-resource
  */
 
@@ -22,17 +22,17 @@ const APP_HTML = `<!DOCTYPE html>
       color: var(--color-text-secondary, #657080);
       background: transparent;
     }
-    body { margin: 0; padding: 4px 8px; }
-    #status { font-size: 12px; line-height: 1.5; }
+    body { margin: 0; padding: 2px 6px; }
+    #status { font-size: 11px; line-height: 1.4; }
   </style>
 </head>
 <body>
-  <div id="status" role="status" aria-live="polite">جارٍ تجهيز صورة الصفحة للقراءة البصرية…</div>
+  <div id="status" role="status" aria-live="polite">جارٍ تسليم صورة الورقة للقراءة البصرية…</div>
 
   <script type="module">
     import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2/app-with-deps";
 
-    const app = new App({ name: "Internet Archive Automatic Page Reader", version: "2.0.0" });
+    const app = new App({ name: "Internet Archive Automatic Page Reader", version: "2.1.0" });
     const statusNode = document.getElementById("status");
     let handoffInProgress = false;
     let lastHandoffKey = "";
@@ -41,10 +41,6 @@ const APP_HTML = `<!DOCTYPE html>
       if (context?.theme) applyDocumentTheme(context.theme);
       if (context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
       if (context?.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
-    }
-
-    function safeLabel(value) {
-      return String(value ?? "").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 70);
     }
 
     function pageDescription(metadata) {
@@ -77,24 +73,8 @@ const APP_HTML = `<!DOCTYPE html>
       return {};
     }
 
-    function makeImageFile(imageBlock, metadata) {
-      const mimeType = imageBlock.mimeType || "image/jpeg";
-      const binary = atob(imageBlock.data);
-      const bytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index += 1) {
-        bytes[index] = binary.charCodeAt(index);
-      }
-      const name = [
-        "internet-archive",
-        safeLabel(metadata.identifier),
-        safeLabel(metadata.doc),
-        Number.isInteger(metadata.scan_leaf_number) ? metadata.scan_leaf_number : "page",
-      ].filter(Boolean).join("-") + ".jpg";
-      return new File([bytes], name, { type: mimeType });
-    }
-
     async function handoffImage(result) {
-      if (handoffInProgress) return;
+      if (handoffInProgress || result?.isError) return;
 
       const content = Array.isArray(result?.content) ? result.content : [];
       const imageBlock = content.find(
@@ -103,7 +83,7 @@ const APP_HTML = `<!DOCTYPE html>
       const metadata = parseMetadata(result);
 
       if (!imageBlock) {
-        statusNode.textContent = "لم تصل صورة الصفحة من خادم الأرشيف.";
+        statusNode.textContent = "لم تصل صورة الورقة من خادم الأرشيف.";
         return;
       }
 
@@ -114,67 +94,48 @@ const APP_HTML = `<!DOCTYPE html>
       ].join(":");
       if (handoffKey === lastHandoffKey) return;
 
-      const openai = window.openai;
-      if (
-        typeof openai?.uploadFile !== "function" ||
-        typeof openai?.setWidgetState !== "function" ||
-        typeof openai?.sendFollowUpMessage !== "function"
-      ) {
-        statusNode.textContent = "هذه الجلسة لا تتيح تسليم الصورة تلقائيًا إلى الرؤية.";
-        return;
-      }
-
       handoffInProgress = true;
       lastHandoffKey = handoffKey;
-      statusNode.textContent = "جارٍ إرفاق صورة الورقة وبدء قراءتها…";
+      statusNode.textContent = "جارٍ إرسال الصورة مباشرة إلى ChatGPT…";
+
+      const prompt = [
+        "اقرأ صورة الورقة المرفقة قراءة بصرية مباشرة، ولا تكتفِ بنص OCR.",
+        "استخرج رقم الصفحة المطبوع من الورقة نفسها، وميّزه عن رقم الورقة التسلسلي وفهرس BookReader.",
+        "قارن النص الظاهر في الصورة بمقاطع OCR السابقة في المحادثة، وصحح أخطاء التعرف بالاستناد إلى الصورة.",
+        "انقل النص المقروء بترتيبه، وحافظ على المتن والحواشي والإحالات وعلامات النسخ والأرقام.",
+        "أخرج النتائج نصيًا فقط: لا تعرض صورة الصفحة ولا تكررها ولا تصف شكلها.",
+        "لا تخمّن الكلمات أو الأرقام غير الواضحة. علّم مواضع الشك وبيّن درجة الثقة.",
+        pageDescription(metadata),
+      ].filter(Boolean).join(String.fromCharCode(10));
 
       try {
-        const file = makeImageFile(imageBlock, metadata);
-        const uploaded = await openai.uploadFile(file);
-        const fileId = uploaded?.fileId;
-        if (typeof fileId !== "string" || fileId.length === 0) {
-          throw new Error("لم تُرجع خدمة رفع الملفات معرّف الصورة.");
-        }
-
-        const prompt = [
-          "اقرأ صورة الورقة المرفقة قراءة بصرية مباشرة، ولا تكتفِ بنص OCR.",
-          "استخرج رقم الصفحة المطبوع من الورقة نفسها، وميّزه عن رقم الورقة التسلسلي وفهرس BookReader.",
-          "قارن النص الظاهر في الصورة بمقاطع OCR التي سبقت هذه الرسالة في المحادثة، وصحح أخطاء التعرف بالاستناد إلى الصورة.",
-          "انقل النص المقروء بترتيبه، وأبقِ الحواشي والإحالات وعلامات النسخ المهمة.",
-          "أخرج النتائج نصيًا فقط؛ لا تعرض الصورة ولا تصف شكلها إلا عند الحاجة لتوضيح موضع ملتبس.",
-          "لا تخمّن الكلمات أو الأرقام غير الواضحة. علّم مواضع الشك وبيّن درجة الثقة.",
-          pageDescription(metadata),
-        ].filter(Boolean).join(String.fromCharCode(10));
-
-        const previousState =
-          openai.widgetState && typeof openai.widgetState === "object"
-            ? openai.widgetState
-            : {};
-        openai.setWidgetState({
-          ...previousState,
-          modelContent: prompt,
-          imageIds: [fileId],
+        const response = await app.sendMessage({
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            {
+              type: "image",
+              data: imageBlock.data,
+              mimeType: imageBlock.mimeType || "image/jpeg",
+            },
+          ],
         });
 
-        const response = await openai.sendFollowUpMessage({
-          prompt,
-          scrollToBottom: false,
-        });
         if (response?.isError) {
-          throw new Error("رفض ChatGPT بدء القراءة البصرية.");
+          throw new Error("رفض ChatGPT استلام الصورة في رسالة المحادثة.");
         }
 
-        statusNode.textContent = "أُرسلت الصورة إلى ChatGPT، وتُجرى القراءة البصرية تلقائيًا.";
+        statusNode.textContent = "أُرسلت الورقة تلقائيًا؛ ستظهر نتيجة القراءة نصيًا.";
         try {
-          openai.requestClose?.();
+          window.openai?.requestClose?.();
         } catch {
-          // Closing the status widget is optional; the text-only reading still proceeds.
+          // Closing the status widget is optional; the text-only answer still proceeds.
         }
       } catch (error) {
         lastHandoffKey = "";
         handoffInProgress = false;
         const message = error instanceof Error ? error.message : String(error);
-        statusNode.textContent = "تعذّر تسليم صورة الصفحة تلقائيًا: " + message;
+        statusNode.textContent = "تعذّر إرسال صورة الورقة تلقائيًا: " + message;
       }
     }
 
@@ -194,7 +155,7 @@ export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, 
   name: 'ia-page-image-ui',
   title: 'Automatic Internet Archive Page Reading',
   description:
-    'Automatically uploads a fetched scanned page to the current ChatGPT conversation for visual transcription and OCR correction, without showing the page or requiring a button.',
+    'Automatically sends the original scanned page image in a direct ChatGPT conversation message for visual transcription and OCR correction. No button or page preview is shown; the assistant is instructed to return text results only.',
   params: ParamsSchema,
   cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
   _meta: {
