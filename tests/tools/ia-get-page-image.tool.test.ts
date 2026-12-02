@@ -87,7 +87,7 @@ describe('iaGetPageImage', () => {
 
   it('describes automatic direct image handoff and text-only results', () => {
     expect(iaGetPageImage.description).toContain(
-      'automatically sends the original image block',
+      'automatically sends the original image and reading instruction',
     );
     expect(iaGetPageImage.description).toContain('hidden from the user');
     expect(iaGetPageImage.description).toContain('return only the corrected text');
