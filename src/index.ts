@@ -6,10 +6,7 @@
 
 import { createApp } from '@cyanheads/mcp-ts-core';
 import { allPromptDefinitions } from './mcp-server/prompts/definitions/index.js';
-import {
-  iaItemResource,
-  iaPageImageUiResource,
-} from './mcp-server/resources/definitions/index.js';
+import { iaItemResource, iaPageImageUiResource } from './mcp-server/resources/definitions/index.js';
 import {
   iaFindSnapshots,
   iaGetItem,
