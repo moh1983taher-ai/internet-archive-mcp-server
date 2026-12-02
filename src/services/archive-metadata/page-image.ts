@@ -6,14 +6,14 @@
 const DOWNLOAD_BASE = 'https://archive.org/download';
 
 /** One safe, opaque component of an Archive item's download path. */
-export function isSafeArchivePathComponent(value: string): boolean {
+export function isSafeArchivePathComponent(value: string, maxLength = 300): boolean {
   return (
     value.length > 0 &&
-    value.length <= 300 &&
+    value.length <= maxLength &&
     value !== '.' &&
     value !== '..' &&
     !value.includes('/') &&
-    !value.includes('\\\\') &&
+    !value.includes(String.fromCharCode(92)) &&
     !value.includes('?') &&
     !value.includes('#') &&
     !/[\u0000-\u001f]/u.test(value)
@@ -47,17 +47,7 @@ function assertDocumentPrefix(doc: string): void {
  * IA scan members conventionally use a four-digit, zero-padded leaf number (e.g. _0162.jp2).
  */
 export function buildJp2PageImageUrl(identifier: string, doc: string, leaf: number): string {
-  if (
-    !identifier.trim() ||
-    identifier.length > 1024 ||
-    identifier === '.' ||
-    identifier === '..' ||
-    identifier.includes('/') ||
-    identifier.includes('\\\\') ||
-    identifier.includes('?') ||
-    identifier.includes('#') ||
-    /[\u0000-\u001f]/u.test(identifier)
-  ) {
+  if (!isSafeArchivePathComponent(identifier, 1024)) {
     throw new TypeError('Invalid Internet Archive item identifier.');
   }
   if (!Number.isSafeInteger(leaf) || leaf < 0) {
@@ -85,17 +75,7 @@ export function buildBookReaderPageImageUrl(
   pageIndex: number,
   size: BookReaderImageSize,
 ): string {
-  if (
-    !identifier.trim() ||
-    identifier.length > 1024 ||
-    identifier === '.' ||
-    identifier === '..' ||
-    identifier.includes('/') ||
-    identifier.includes('\\\\') ||
-    identifier.includes('?') ||
-    identifier.includes('#') ||
-    /[\u0000-\u001f]/u.test(identifier)
-  ) {
+  if (!isSafeArchivePathComponent(identifier, 1024)) {
     throw new TypeError('Invalid Internet Archive item identifier.');
   }
   if (!Number.isSafeInteger(pageIndex) || pageIndex < 0) {
