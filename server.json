@@ -9,5 +9,10 @@
   },
   "version": "0.6.4",
   "packages": [],
-  "remotes": []
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://internet-archive-mcp-server.onrender.com/mcp"
+    }
+  ]
 }
