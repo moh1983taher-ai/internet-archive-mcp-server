@@ -137,64 +137,34 @@ const APP_HTML = `<!DOCTYPE html>
       if (!imageBlock || sending) return;
       sending = true;
       sendButton.disabled = true;
-      sendButton.textContent = "جارٍ إرفاق الصورة…";
-      setStatus("يجري نقل ملف الصورة إلى المحادثة.");
+      sendButton.textContent = "جارٍ إرسال الورقة…";
+      setStatus("يجري إرسال ملف الصورة نفسه إلى المحادثة.");
 
       const mimeType = imageBlock.mimeType || "image/jpeg";
       const prompt = [
         "أرفقتُ صورة ورقة أصلية من كتاب في أرشيف الإنترنت.",
-        "اقرأ الصورة بصريًا بنفسك، ولا تعتمد على رقم الورقة التسلسلي في الأرشيف بوصفه رقم الصفحة المطبوع.",
-        "استخرج رقم الصفحة المطبوع إن كان ظاهرًا، وانقل النص المطبوع مع تصحيح أخطاء OCR بالرجوع إلى الصورة.",
+        "اقرأ الصورة بصريًا بنفسك. لا تعتمد على رقم الورقة التسلسلي في الأرشيف بوصفه رقم الصفحة المطبوع.",
+        "استخرج رقم الصفحة المطبوع إن كان ظاهرًا، وانقل النص المطبوع وصحح أخطاء OCR بالرجوع إلى الصورة.",
         "حافظ على ترتيب المتن والحواشي وعلامات الترقيم وأرقام الأحاديث والإحالات قدر الإمكان.",
         "ميّز الكلمات غير المقروءة أو المحتملة، ولا تخمّنها. اذكر مواضع الشك ودرجة الثقة.",
         pageDescription(pageMetadata),
-      ].filter(Boolean).join("\n");
+      ].filter(Boolean).join("\\n");
 
       try {
-        const bytes = Uint8Array.from(atob(imageBlock.data), (character) =>
-          character.charCodeAt(0),
-        );
-        const filename = "internet-archive-page-" +
-          (Number.isInteger(pageMetadata.scan_leaf_number) ? pageMetadata.scan_leaf_number : "scan") +
-          ".jpg";
-        const file = new File([bytes], filename, { type: mimeType });
-        const openai = window.openai;
+        const response = await app.sendMessage({
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            { type: "image", data: imageBlock.data, mimeType },
+          ],
+        });
 
-        if (
-          typeof openai?.uploadFile === "function" &&
-          typeof openai?.setWidgetState === "function" &&
-          typeof openai?.sendFollowUpMessage === "function"
-        ) {
-          const uploaded = await openai.uploadFile(file);
-          if (!uploaded?.fileId) throw new Error("لم يُرجع ChatGPT معرّف الملف المرفوع.");
-
-          openai.setWidgetState({
-            modelContent: prompt,
-            privateContent: {
-              imageName: filename,
-              mimeType,
-              imageSource: pageMetadata.image_source ?? null,
-              imageUrl: pageMetadata.image_url ?? null,
-            },
-            imageIds: [uploaded.fileId],
-          });
-
-          await openai.sendFollowUpMessage({
-            prompt: "اقرأ الصورة المرفقة الآن قراءة بصرية دقيقة، وصحح نص OCR واستخرج رقم الصفحة المطبوع وفق التعليمات والسياق المرفقين.",
-          });
-          setStatus("تم إرفاق الصورة بالمحادثة وإرسال طلب قراءتها إلى ChatGPT.");
-        } else {
-          await app.sendMessage({
-            role: "user",
-            content: [
-              { type: "text", text: prompt },
-              { type: "image", data: imageBlock.data, mimeType },
-            ],
-          });
-          setStatus("أُرسلت الصورة إلى المحادثة عبر واجهة MCP Apps.");
+        if (response?.isError) {
+          throw new Error("رفض المضيف إرسال الصورة إلى المحادثة.");
         }
 
-        sendButton.textContent = "أُرسلت الصورة";
+        setStatus("أُرسلت الصورة نفسها إلى المحادثة. يمكن لـ ChatGPT الآن قراءتها بصريًا.");
+        sendButton.textContent = "أُرسلت الورقة إلى المحادثة";
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         setStatus("تعذّر إرسال الصورة: " + message);
@@ -214,7 +184,7 @@ export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, 
   name: 'ia-page-image-ui',
   title: 'Internet Archive Page Image',
   description:
-    'Displays a scanned book page and lets the user attach the actual image to the current ChatGPT conversation for visual reading.',
+    'Displays a scanned book page and sends the actual image in a user message to the current ChatGPT conversation for visual reading.',
   params: ParamsSchema,
   cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
   _meta: {
