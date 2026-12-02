@@ -99,7 +99,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       reason: 'archive_unavailable',
       code: JsonRpcErrorCode.ServiceUnavailable,
       when: 'The Archive item file manifest could not be retrieved while checking for a JP2 ZIP.',
-      recovery: 'Retry later or verify the item's file manifest with ia_get_item.',
+      recovery: 'Retry later or verify the item file manifest with ia_get_item.',
       severity: 'warning',
       thrownBy: 'service',
     },
