@@ -9,6 +9,7 @@ import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
 import { requireItemReference } from '@/services/archive-metadata/item-reference.js';
 import { startCallDeadline } from '@/services/call-deadline.js';
+import { isSafeArchivePathComponent } from '@/services/archive-metadata/page-image.js';
 
 export const iaGetPageImage = tool('ia_get_page_image', {
   title: 'Get a Scanned Book Page Image',
@@ -27,7 +28,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       .trim()
       .min(1)
       .max(300)
-      .refine((value) => !/[\\/\\?#\\u0000-\\u001f]/.test(value) && value !== '.' && value !== '..', {
+      .refine(isSafeArchivePathComponent, {
         message: 'The document key must be a single safe BookReader path component.',
       })
       .optional()
