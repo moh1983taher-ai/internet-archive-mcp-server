@@ -496,6 +496,20 @@ export class ArchiveMetadataService {
           const status = statusOf(err);
           const invalidImage = err instanceof McpError && err.data?.reason === 'page_image_unavailable';
           const memberUnavailable = status === 400 || status === 404 || status === 410 || status === 422;
+          const upstreamTransient =
+            status === 408 ||
+            status === 425 ||
+            (status !== undefined && status >= 500) ||
+            transportFailure(err) !== undefined;
+
+          if (status === 429) {
+            throw rateLimitError(
+              err,
+              'The Internet Archive JP2 page-image endpoint',
+              'The scanned page image',
+              'page_image_unavailable',
+            );
+          }
           if (preference === 'jp2' && memberUnavailable) {
             throw notFound(
               'The requested JP2 page-image member is not available in the Archive ZIP.',
@@ -510,12 +524,18 @@ export class ArchiveMetadataService {
               },
             );
           }
-          if (preference === 'jp2' || (!memberUnavailable && !invalidImage)) throw err;
+          if (
+            preference === 'jp2' ||
+            (!memberUnavailable && !invalidImage && !upstreamTransient)
+          ) {
+            throw err;
+          }
           ctx.log.warning('JP2 page member unavailable; falling back to BookReader', {
             identifier,
             doc,
             scanLeafNumber,
             status: status ?? null,
+            reason: invalidImage ? 'invalid_image_response' : upstreamTransient ? 'upstream_failure' : 'member_not_found',
           });
         }
       } else if (preference === 'jp2') {
