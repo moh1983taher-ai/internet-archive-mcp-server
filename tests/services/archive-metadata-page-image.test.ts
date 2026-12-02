@@ -3,7 +3,7 @@
  * @module tests/services/archive-metadata-page-image.test
  */
 
-import { JsonRpcErrorCode, McpError } from '@cyanheads/mcp-ts-core/errors';
+import { notFound } from '@cyanheads/mcp-ts-core/errors';
 import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
 import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
 import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
@@ -120,7 +120,7 @@ describe('ArchiveMetadataService.getPageImage', () => {
         ),
       )
       .mockRejectedValueOnce(
-        new McpError(JsonRpcErrorCode.NotFound, 'The requested archive member was not found.', {
+        notFound('The requested archive member was not found.', {
           status: 404,
           statusCode: 404,
         }),
