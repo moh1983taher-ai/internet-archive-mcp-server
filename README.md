@@ -46,6 +46,8 @@ The Blueprint waits for GitHub checks to pass before automatic deployments. Its 
 | `ia_get_text` | Retrieve readable OCR text from a text item, with paging, or starting at a phrase's first match (`find`) |
 | `ia_search_inside` | Search inside a scanned book and return matching OCR passages, mapped BookReader page links, printed labels from scandata.xml, page dimensions, and word coordinates |
 
+> **Page-number note:** `printed_page_number` is the label recorded in `scandata.xml`, not a fresh visual OCR reading. If scan metadata has no printed label, the tool returns the scan leaf and does not invent a printed page number.
+
 ### Resources
 
 | Resource | Description |
