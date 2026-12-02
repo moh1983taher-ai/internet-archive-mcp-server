@@ -14,7 +14,7 @@
 
 <div align="center">
 
-**Hosted deployment:** Create your own endpoint from the [Render Blueprint](./render.yaml). Render issues the service URL after the first deployment.
+**Hosted deployment:** [Connect to the live MCP endpoint](https://internet-archive-mcp-server.onrender.com/mcp) (Streamable HTTP).
 
 </div>
 ---
@@ -29,7 +29,7 @@ The Wayback Machine and Internet Archive library (125M+ items). Find and fetch a
 This fork includes a Render Blueprint in [`render.yaml`](./render.yaml). In the Render dashboard, choose **New → Blueprint**, connect this GitHub repository, and apply the Blueprint. Render builds the included Dockerfile and exposes the Streamable HTTP endpoint at:
 
 ```text
-https://<your-render-service>.onrender.com/mcp
+https://internet-archive-mcp-server.onrender.com/mcp
 ```
 
 The Blueprint waits for GitHub checks to pass before automatic deployments. Its initial configuration uses a free, stateless web service in Singapore. The free tier sleeps after 15 minutes without inbound traffic, can take about a minute to wake, and has an ephemeral filesystem. The endpoint is configured without authentication so an MCP client can connect directly; the current tools are read-only. Do not send credentials or private data to this public endpoint.
@@ -166,12 +166,12 @@ Agent-friendly output:
 
 ## Getting started
 
-After the Render Blueprint has deployed, connect an MCP client to the service URL shown in the Render dashboard, ending in `/mcp`.
+Connect an MCP client to the live Streamable HTTP endpoint: `https://internet-archive-mcp-server.onrender.com/mcp`.
 
 For Claude Code:
 
 ```sh
-claude mcp add --transport http internet-archive-mcp-server https://<your-render-service>.onrender.com/mcp
+claude mcp add --transport http internet-archive-mcp-server https://internet-archive-mcp-server.onrender.com/mcp
 ```
 
 For clients that use an MCP configuration file:
@@ -250,7 +250,7 @@ The image defaults to HTTP transport and stateless sessions. For local stdio use
 |:----------|:--------|
 | `src/index.ts` | `createApp()` entry point — registers tools, resource, and inits services. |
 | `src/config` | Server-specific environment variable parsing and validation with Zod. |
-| `src/mcp-server/tools` | Tool definitions (`*.tool.ts`). Five tools across Wayback and IA library. |
+| `src/mcp-server/tools` | Tool definitions (`*.tool.ts`). Six tools across Wayback and IA library. |
 | `src/mcp-server/resources` | Resource definitions. `ia://item/{identifier}` item metadata resource. |
 | `src/services/wayback` | `WaybackService` — Availability API + CDX API client, plus archived-page charset decoding, timestamp parsing, and Wayback capture URL reading (including the targets of a page's links). |
 | `src/services` | Shared modules: HTML-to-text extraction (archived pages and item descriptions), the `find` phrase matcher (`ia_get_text` and `ia_get_snapshot`), upstream error classification, the per-call deadline. |
