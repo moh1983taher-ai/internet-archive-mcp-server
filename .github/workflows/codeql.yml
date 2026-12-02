@@ -46,3 +46,36 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: /language:${{ matrix.language }}
+
+  validate:
+    name: Build, lint, and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Build production output
+        run: bun run rebuild
+
+      - name: Check MCP tool definitions
+        run: bun run lint:mcp
+
+      - name: Check package manifests
+        run: bun run lint:packaging
+
+      - name: Run unit and integration tests
+        run: bun run test
+
+      - name: Run development checks
+        run: bun run devcheck --fast --no-fix

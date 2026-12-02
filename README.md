@@ -1,35 +1,39 @@
 <div align="center">
-  <h1>@cyanheads/internet-archive-mcp-server</h1>
-  <p><b>Search the Wayback Machine and IA library (125M+ items), fetch archived snapshots, retrieve item metadata and full text via MCP. STDIO or Streamable HTTP.</b>
+  <h1>Internet Archive MCP Server — ResearchTools fork</h1>
+  <p><b>Search Internet Archive snapshots, item metadata, OCR text, and scanned-book passages with page mapping.</b></p>
   <div>6 Tools • 1 Item Resource • 1 Skill</div>
-  </p>
 </div>
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-0.6.4-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/internet-archive-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.4.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/internet-archive-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/internet-archive-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.0.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4%2B-blueviolet.svg?style=flat-square)](https://bun.sh/)
+[![Version](https://img.shields.io/badge/Version-0.6.4-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.0.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4%2B-blueviolet.svg?style=flat-square)](https://bun.sh/)
 
-</div>
-
-<div align="center">
-
-[![Install in Claude Desktop](https://img.shields.io/badge/Install_in-Claude_Desktop-D97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://github.com/cyanheads/internet-archive-mcp-server/releases/latest/download/internet-archive-mcp-server.mcpb) [![Install in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=internet-archive-mcp-server&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBjeWFuaGVhZHMvaW50ZXJuZXQtYXJjaGl2ZS1tY3Atc2VydmVyIl19) [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=for-the-badge&logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode:mcp/install?%7B%22name%22%3A%22internet-archive-mcp-server%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40cyanheads%2Finternet-archive-mcp-server%22%5D%7D)
-
-[![Framework](https://img.shields.io/badge/Built%20on-@cyanheads/mcp--ts--core-67E8F9?style=flat-square)](https://www.npmjs.com/package/@cyanheads/mcp-ts-core)
+[![Framework](https://img.shields.io/badge/Built%20on-@cyanheads/mcp--ts--core-67E8F9?style=flat-square)](https://github.com/cyanheads/mcp-ts-core)
 
 </div>
 
 <div align="center">
 
-**Public Hosted Server:** [https://internet-archive.caseyjhand.com/mcp](https://internet-archive.caseyjhand.com/mcp)
+**Hosted deployment:** Create your own endpoint from the [Render Blueprint](./render.yaml). Render issues the service URL after the first deployment.
 
 </div>
-
 ---
 
 ## Overview
 
 The Wayback Machine and Internet Archive library (125M+ items). Find and fetch archived snapshots of any URL, search the library by keyword and metadata, and retrieve item metadata, file manifests, OCR text, and passages located inside scanned books.
+
+
+## Deploy on Render
+
+This fork includes a Render Blueprint in [`render.yaml`](./render.yaml). In the Render dashboard, choose **New → Blueprint**, connect this GitHub repository, and apply the Blueprint. Render builds the included Dockerfile and exposes the Streamable HTTP endpoint at:
+
+```text
+https://<your-render-service>.onrender.com/mcp
+```
+
+The Blueprint waits for GitHub checks to pass before automatic deployments. Its initial configuration uses a free, stateless web service in Singapore. The free tier sleeps after 15 minutes without inbound traffic, can take about a minute to wake, and has an ephemeral filesystem. The endpoint is configured without authentication so an MCP client can connect directly; the current tools are read-only. Do not send credentials or private data to this public endpoint.
+
 
 ### Tools
 
@@ -160,32 +164,28 @@ Agent-friendly output:
 
 ## Getting started
 
-Connect to the hosted instance, no install:
+After the Render Blueprint has deployed, connect an MCP client to the service URL shown in the Render dashboard, ending in `/mcp`.
+
+For Claude Code:
 
 ```sh
-claude mcp add --transport http internet-archive-mcp-server https://internet-archive.caseyjhand.com/mcp
+claude mcp add --transport http internet-archive-mcp-server https://<your-render-service>.onrender.com/mcp
 ```
 
-Or run it locally:
-
-```sh
-claude mcp add internet-archive-mcp-server -- npx -y @cyanheads/internet-archive-mcp-server
-```
-
-For other clients, add this to the MCP config file:
+For clients that use an MCP configuration file:
 
 ```json
 {
   "mcpServers": {
     "internet-archive-mcp-server": {
-      "command": "npx",
-      "args": ["-y", "@cyanheads/internet-archive-mcp-server"]
+      "url": "https://<your-render-service>.onrender.com/mcp"
     }
   }
 }
 ```
 
-No API key is required. For Docker or a source build, see [Running the server](#running-the-server).
+No Internet Archive API key is required. The first connection to a free Render service may take longer if the service has spun down.
+
 
 ## Configuration
 
@@ -200,7 +200,7 @@ All configuration is validated at startup via Zod schemas in `src/config/server-
 | `LOGS_DIR` | Directory for log files (Node.js only). A relative path resolves against the application root, which for an installed server is the server package's own directory | `<app-root>/logs` |
 | `STORAGE_PROVIDER_TYPE` | Storage backend | `in-memory` |
 | `OTEL_ENABLED` | Enable OpenTelemetry instrumentation | `false` |
-| `IA_USER_AGENT` | Custom User-Agent for IA API requests | `internet-archive-mcp-server/{version} (github.com/cyanheads/internet-archive-mcp-server)` |
+| `IA_USER_AGENT` | Custom User-Agent for IA API requests | `internet-archive-mcp-server/{version} (github.com/moh1983taher-ai/internet-archive-mcp-server)` |
 | `IA_REQUEST_TIMEOUT_MS` | Timeout for each upstream HTTP request in milliseconds, headers and body. A whole tool call or resource read ends within 55 s, or within this timeout when it is longer. A positive integer — anything else fails startup | `30000` |
 | `IA_MAX_SNAPSHOT_CHARS` | Default and maximum characters per `ia_get_text` and `ia_get_snapshot` page (a larger `max_chars` is served at it). A positive integer — anything else fails startup | `50000` |
 
@@ -212,41 +212,35 @@ See [`.env.example`](./.env.example) for the full list of optional overrides.
 
 Requires [Bun v1.4.4](https://bun.sh/) or higher (or Node.js v24+).
 
-- **Clone and install:**
+```sh
+git clone https://github.com/moh1983taher-ai/internet-archive-mcp-server.git
+cd internet-archive-mcp-server
+bun install
+cp .env.example .env   # optional User-Agent and timeout overrides
+bun run rebuild
+bun run start:stdio    # or bun run start:http
+```
 
-  ```sh
-  git clone https://github.com/cyanheads/internet-archive-mcp-server.git
-  cd internet-archive-mcp-server && bun install
-  cp .env.example .env   # optional User-Agent and timeout overrides
-  ```
+Run the validation and tests:
 
-- **Build and run:**
-
-  ```sh
-  # One-time build
-  bun run rebuild
-
-  # Run the built server
-  bun run start:stdio
-  # or
-  bun run start:http
-  ```
-
-- **Run checks and tests:**
-
-  ```sh
-  bun run devcheck   # Lint, format, typecheck, security
-  bun run test       # Vitest test suite
-  bun run lint:mcp   # Validate MCP definitions against spec
-  ```
+```sh
+bun run test
+bun run devcheck
+bun run lint:mcp
+bun run lint:packaging
+```
 
 ### Docker
 
+Build and run this fork's Dockerfile locally:
+
 ```sh
-docker run --rm -p 3010:3010 ghcr.io/cyanheads/internet-archive-mcp-server:latest
+docker build -t internet-archive-mcp-server .
+docker run --rm -p 3010:3010 internet-archive-mcp-server
 ```
 
-The image defaults to HTTP transport, stateless session mode, and logs to `/var/log/internet-archive-mcp-server`. For stdio, use `"command": "docker"` with `"args": ["run", "-i", "--rm", "-e", "MCP_TRANSPORT_TYPE=stdio", "ghcr.io/cyanheads/internet-archive-mcp-server:latest"]` in the MCP config. To build locally, `docker build -t internet-archive-mcp-server .`; OpenTelemetry peer dependencies are installed by default — build with `--build-arg OTEL_ENABLED=false` to omit them.
+The image defaults to HTTP transport and stateless sessions. For local stdio use, run the same image with `-i`, `--rm`, and `-e MCP_TRANSPORT_TYPE=stdio`.
+
 
 ## Project structure
 

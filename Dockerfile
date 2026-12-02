@@ -130,7 +130,7 @@ LABEL org.opencontainers.image.title="internet-archive-mcp-server"
 LABEL org.opencontainers.image.description="Search the Wayback Machine and IA library (125M+ items), fetch archived snapshots, retrieve item metadata and full text via MCP. STDIO or Streamable HTTP."
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 LABEL org.opencontainers.image.version="${APP_VERSION}"
-LABEL org.opencontainers.image.source="https://github.com/cyanheads/internet-archive-mcp-server"
+LABEL org.opencontainers.image.source="https://github.com/moh1983taher-ai/internet-archive-mcp-server"
 
 # The manifest comes from the build context: the deps stage's copy was rewritten
 # by the OTel install, and the runtime reads only its name, version, and type.
