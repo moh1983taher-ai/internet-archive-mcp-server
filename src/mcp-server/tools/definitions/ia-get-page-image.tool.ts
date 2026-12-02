@@ -169,7 +169,11 @@ export const iaGetPageImage = tool('ia_get_page_image', {
         '**Book:** ' + escapeMarkdownInline(result.identifier),
         '**Document:** ' + escapeMarkdownInline(result.doc),
         '**Scan leaf:** ' + result.scan_leaf_number,
+        result.bookreader_page_index !== undefined
+          ? '**BookReader page index:** ' + result.bookreader_page_index
+          : undefined,
         '**Image source:** ' + result.image_source,
+        '**MIME type:** ' + result.mime_type,
         '**Image size:** ' + result.size_bytes.toLocaleString() + ' bytes',
         result.image_width && result.image_height
           ? '**Image dimensions:** ' + result.image_width + ' × ' + result.image_height
