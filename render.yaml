@@ -9,7 +9,6 @@ services:
     dockerContext: .
     healthCheckPath: /healthz
     autoDeployTrigger: checksPass
-    maxShutdownDelaySeconds: 60
     envVars:
       - key: MCP_TRANSPORT_TYPE
         value: http
