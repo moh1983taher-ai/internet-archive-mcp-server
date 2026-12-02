@@ -223,7 +223,7 @@ export const iaSearchInside = tool('ia_search_inside', {
       `**Index status:** ${result.indexed === undefined ? 'not reported' : result.indexed ? 'available' : 'unavailable'}`,
       `**First OCR leaf missing:** ${result.leaf0_missing === undefined ? 'not reported' : result.leaf0_missing ? 'yes' : 'no'}`,
       `**Matches returned:** ${result.matches.length}`,
-      `**More matches available:** ${result.truncated ? 'yes' : 'no'}`,
+      `**truncated:** ${result.truncated ? 'yes' : 'no'}`,
     ];
 
     result.matches.forEach((match, index) => {
