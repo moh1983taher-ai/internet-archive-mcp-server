@@ -116,7 +116,17 @@ const APP_HTML = `<!DOCTYPE html>
       imageBlock = content.find(
         (part) => part?.type === "image" && typeof part.data === "string",
       ) ?? null;
-      pageMetadata = result?.structuredContent ?? {};
+
+      const firstText = content.find((part) => part?.type === "text")?.text;
+      let parsedOutput = {};
+      if (typeof firstText === "string") {
+        try {
+          parsedOutput = JSON.parse(firstText);
+        } catch {
+          // Non-JSON text can still be rendered by the host's fallback.
+        }
+      }
+      pageMetadata = result?.structuredContent ?? parsedOutput;
 
       metaNode.textContent = pageDescription(pageMetadata) || "صورة صفحة من أرشيف الإنترنت";
       if (!imageBlock) {
