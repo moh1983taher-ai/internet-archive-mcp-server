@@ -40,21 +40,31 @@ const insideSearchPageSchema = z
     printed_page_number: z
       .string()
       .optional()
-      .describe('Printed page label recorded in scandata.xml; absent when the scan metadata has no label.'),
+      .describe(
+        'Printed page label recorded in scandata.xml; absent when the scan metadata has no label.',
+      ),
     page_url: z
       .string()
       .optional()
-      .describe('Direct BookReader URL for the visible page, when the scan leaf mapping is available.'),
+      .describe(
+        'Direct BookReader URL for the visible page, when the scan leaf mapping is available.',
+      ),
     page_width: z.number().optional().describe('Page image width in pixels, when supplied.'),
     page_height: z.number().optional().describe('Page image height in pixels, when supplied.'),
-    boxes: z.array(insidePageBoxSchema).describe('Word bounding boxes supplied by the OCR search index.'),
+    boxes: z
+      .array(insidePageBoxSchema)
+      .describe('Word bounding boxes supplied by the OCR search index.'),
   })
   .describe('A scanned page on which the matching passage occurs.');
 
 const insideSearchMatchSchema = z
   .object({
-    text: z.string().describe('The matching OCR passage, with matched words marked by triple braces.'),
-    pages: z.array(insideSearchPageSchema).describe('Scanned pages containing this matching passage.'),
+    text: z
+      .string()
+      .describe('The matching OCR passage, with matched words marked by triple braces.'),
+    pages: z
+      .array(insideSearchPageSchema)
+      .describe('Scanned pages containing this matching passage.'),
   })
   .describe('One matching OCR passage and its page locations.');
 
