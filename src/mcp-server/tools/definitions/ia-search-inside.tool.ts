@@ -76,13 +76,15 @@ export const iaSearchInside = tool('ia_search_inside', {
       .describe('True when more matching passages exist than max_matches permits.'),
     matches: z
       .array(
-        z.object({
-          text: z
-            .string()
+        z
+          .object({
+            text: z
+              .string()
             .describe('The matching OCR passage, with matched words marked by triple braces.'),
-          pages: z
-            .array(
-              z.object({
+            pages: z
+              .array(
+                z
+                  .object({
                 scan_leaf_number: z
                   .number()
                   .describe('Scan leaf number returned by inside.php; it is not itself the printed page number.'),
@@ -112,20 +114,24 @@ export const iaSearchInside = tool('ia_search_inside', {
                   .number()
                   .optional()
                   .describe('Page image height in pixels, when supplied.'),
-                boxes: z
-                  .array(
-                    z.object({
+                  boxes: z
+                    .array(
+                      z
+                        .object({
                       l: z.number().optional().describe('Left coordinate of a word box.'),
                       t: z.number().optional().describe('Top coordinate of a word box.'),
                       r: z.number().optional().describe('Right coordinate of a word box.'),
                       b: z.number().optional().describe('Bottom coordinate of a word box.'),
-                    }).describe('Bounding box around one matched word.'),
-                  )
-                  .describe('Word bounding boxes supplied by the OCR search index.'),
-              }).describe('A scanned page on which the matching passage occurs.'),
-            )
-            .describe('Scanned pages containing this matching passage.'),
-        }).describe('One matching OCR passage and its page locations.'),
+                        })
+                        .describe('Bounding box around one matched word.'),
+                    )
+                    .describe('Word bounding boxes supplied by the OCR search index.'),
+                })
+                .describe('A scanned page on which the matching passage occurs.'),
+              )
+              .describe('Scanned pages containing this matching passage.'),
+          })
+          .describe('One matching OCR passage and its page locations.'),
       )
       .describe('OCR passages matching the phrase, with their scanned-page locations.'),
     api_error: z
