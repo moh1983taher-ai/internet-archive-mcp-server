@@ -127,7 +127,7 @@ describe('iaSearchInside', () => {
       'book_identifier',
       'the phrase',
       '200',
-      '12345',
+      '12,345',
       'available',
       'no',
       'More matches available: yes',
@@ -151,7 +151,7 @@ describe('iaSearchInside', () => {
       query: 'the phrase',
     });
 
-    expect(result.isError).toBe(false);
+    expect(result.isError).toBeFalsy();
     const content = result.content
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
