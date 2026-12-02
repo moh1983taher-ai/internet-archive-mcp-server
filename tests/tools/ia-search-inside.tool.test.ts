@@ -30,15 +30,17 @@ const sampleResponse = {
   matches: [
     {
       text: 'A line with {{{the phrase}}} inside it.',
-      pages: [{
-        page: 14,
-        bookReaderIndex: 13,
-        printedPageNumber: '12',
-        pageUrl: 'https://archive.org/details/book_identifier/page/n13/mode/1up',
-        pageWidth: 2134,
-        pageHeight: 3328,
-        boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
-      }],
+      pages: [
+        {
+          page: 14,
+          bookReaderIndex: 13,
+          printedPageNumber: '12',
+          pageUrl: 'https://archive.org/details/book_identifier/page/n13/mode/1up',
+          pageWidth: 2134,
+          pageHeight: 3328,
+          boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
+        },
+      ],
     },
     {
       text: 'A second occurrence of {{{the phrase}}}.',
@@ -67,7 +69,7 @@ describe('iaSearchInside', () => {
     );
     expect(result.doc).toBe('Book Title');
     expect(result.matches).toHaveLength(1);
-    expect(result.matches_truncated).toBe(true);
+    expect(result.truncated).toBe(true);
     expect(result.matches[0].pages[0]).toMatchObject({
       scan_leaf_number: 14,
       bookreader_page_index: 13,
@@ -106,22 +108,28 @@ describe('iaSearchInside', () => {
       indexed: true,
       leaf0_missing: false,
       scandata_status: 'available',
-      matches_truncated: true,
-      matches: [{
-        text: 'A line with {{{the phrase}}} inside it.',
-        pages: [{
-          scan_leaf_number: 14,
-          bookreader_page_index: 13,
-          printed_page_number: '12',
-          page_url: 'https://archive.org/details/book_identifier/page/n13/mode/1up',
-          page_width: 2134,
-          page_height: 3328,
-          boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
-        }],
-      }],
+      truncated: true,
+      matches: [
+        {
+          text: 'A line with {{{the phrase}}} inside it.',
+          pages: [
+            {
+              scan_leaf_number: 14,
+              bookreader_page_index: 13,
+              printed_page_number: '12',
+              page_url: 'https://archive.org/details/book_identifier/page/n13/mode/1up',
+              page_width: 2134,
+              page_height: 3328,
+              boxes: [{ l: 10, t: 20, r: 30, b: 40 }],
+            },
+          ],
+        },
+      ],
       api_error: 'diagnostic',
     };
-    const rendered = iaSearchInside.format!(output).map((b) => b.text ?? '').join('\n');
+    const rendered = iaSearchInside.format!(output)
+      .map((b) => b.text ?? '')
+      .join('\n');
 
     for (const field of [
       'book_identifier',
