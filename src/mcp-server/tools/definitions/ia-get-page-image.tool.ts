@@ -96,6 +96,14 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       thrownBy: 'service',
     },
     {
+      reason: 'archive_unavailable',
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      when: 'The Archive item file manifest could not be retrieved while checking for a JP2 ZIP.',
+      recovery: 'Retry later or verify the item's file manifest with ia_get_item.',
+      severity: 'warning',
+      thrownBy: 'service',
+    },
+    {
       reason: 'page_image_not_found',
       code: JsonRpcErrorCode.NotFound,
       when: 'The requested JP2 archive member is not available and the caller selected the jp2-only source.',
