@@ -3,7 +3,7 @@
  * @module mcp-server/tools/definitions/ia-get-page-image
  */
 
-import { tool, z } from '@cyanheads/mcp-ts-core';
+import { appTool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
@@ -11,10 +11,13 @@ import { requireItemReference } from '@/services/archive-metadata/item-reference
 import { isSafeArchivePathComponent } from '@/services/archive-metadata/page-image.js';
 import { startCallDeadline } from '@/services/call-deadline.js';
 
-export const iaGetPageImage = tool('ia_get_page_image', {
+export const IA_PAGE_IMAGE_UI_RESOURCE_URI = 'ui://internet-archive/page-image.html';
+
+export const iaGetPageImage = appTool('ia_get_page_image', {
+  resourceUri: IA_PAGE_IMAGE_UI_RESOURCE_URI,
   title: 'Get a Scanned Book Page Image',
   description:
-    'Fetch one scanned page from an Internet Archive book and return the actual JPEG as an MCP image content block so the calling model can inspect it visually. Use after ia_search_inside when the printed page number, OCR text, or page contents need visual confirmation. Pass the exact scan_leaf_number and the same doc prefix returned by ia_search_inside; also pass bookreader_page_index when available so the fallback opens the correct visible page if scandata suppresses leaves. The default auto source fetches only the requested JP2 ZIP member through Archive ZIP-as-directory conversion (it does not download the whole ZIP), then falls back to BookReader JPEG if that member path is unavailable. The image bytes are kept out of structuredContent and delivered as image content.',
+    'Fetch one scanned page from an Internet Archive book and return the actual JPEG as an MCP image content block. The linked page-image UI previews that image and lets the user attach the actual file to the current ChatGPT conversation for visual reading. Use after ia_search_inside when the printed page number, OCR text, or page contents need visual confirmation. Pass the exact scan_leaf_number and the same doc prefix returned by ia_search_inside; also pass bookreader_page_index when available so the fallback opens the correct visible page if scandata suppresses leaves. The default auto source fetches only the requested JP2 ZIP member through Archive ZIP-as-directory conversion (it does not download the whole ZIP), then falls back to BookReader JPEG if that member path is unavailable.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -145,7 +148,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       deadline,
     );
 
-    // The image is a real MCP image block; base64 never enters structuredContent.
+    // The image remains a native MCP image block and stays out of structuredContent.
     ctx.content.image(result.base64, result.mimeType);
     ctx.log.info('Internet Archive page image fetched', {
       identifier: item.identifier,
@@ -172,6 +175,9 @@ export const iaGetPageImage = tool('ia_get_page_image', {
   },
 
   format: (result) => [
+    // First text block: structured result consumed by app.ontoolresult.
+    { type: 'text', text: JSON.stringify(result) },
+    // Second text block: complete fallback for hosts that do not render MCP Apps.
     {
       type: 'text',
       text: [
@@ -188,10 +194,10 @@ export const iaGetPageImage = tool('ia_get_page_image', {
           ? `**Image dimensions:** ${result.image_width} × ${result.image_height}`
           : undefined,
         `**Image URL:** ${result.image_url}`,
-        'The scanned page is attached above as an image content block for visual inspection.',
+        'The scanned page is attached above as an image content block. Use the linked page-image UI to send the actual image to the conversation for visual reading.',
       ]
         .filter((line): line is string => line !== undefined)
-        .join('\n'),
+        .join('\\n'),
     },
   ],
 });
