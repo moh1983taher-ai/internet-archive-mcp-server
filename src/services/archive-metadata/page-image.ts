@@ -131,4 +131,6 @@ export function jpegDimensions(bytes: Uint8Array): { width: number; height: numb
 
     offset += segmentLength;
   }
+
+  return;
 }
