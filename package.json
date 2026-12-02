@@ -1,8 +1,8 @@
 {
   "name": "@cyanheads/internet-archive-mcp-server",
-  "mcpName": "io.github.cyanheads/internet-archive-mcp-server",
+  "mcpName": "io.github.moh1983taher-ai/internet-archive-mcp-server",
   "version": "0.6.4",
-  "description": "Search the Wayback Machine and IA library (125M+ items), fetch archived snapshots, retrieve item metadata and full text via MCP. STDIO or Streamable HTTP.",
+  "description": "Search Internet Archive snapshots, metadata, OCR text, and scanned-book passages with page mapping via MCP.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -64,23 +64,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cyanheads/internet-archive-mcp-server.git"
+    "url": "git+https://github.com/moh1983taher-ai/internet-archive-mcp-server.git"
   },
-  "homepage": "https://github.com/cyanheads/internet-archive-mcp-server#readme",
+  "homepage": "https://github.com/moh1983taher-ai/internet-archive-mcp-server#readme",
   "bugs": {
-    "url": "https://github.com/cyanheads/internet-archive-mcp-server/issues"
+    "url": "https://github.com/moh1983taher-ai/internet-archive-mcp-server/issues"
   },
   "author": "Casey Hand <casey@caseyjhand.com> (https://caseyjhand.com)",
-  "funding": [
-    {
-      "type": "github",
-      "url": "https://github.com/sponsors/cyanheads"
-    },
-    {
-      "type": "buy_me_a_coffee",
-      "url": "https://www.buymeacoffee.com/cyanheads"
-    }
-  ],
   "license": "Apache-2.0",
   "engines": {
     "bun": ">=1.4.4",

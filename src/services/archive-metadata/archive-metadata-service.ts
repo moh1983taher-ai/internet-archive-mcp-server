@@ -30,6 +30,14 @@ import {
   transportError,
   transportFailure,
 } from '../upstream-errors.js';
+import {
+  attachScanPageReferences,
+  buildInsideSearchUrl,
+  type InsideSearchResponse,
+  isArchiveDataNode,
+  parseInsideSearchResponse,
+  parseScanDataPageMap,
+} from './inside-search.js';
 import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
@@ -175,6 +183,11 @@ function searchStalled(file: string, searchStart: number, ctx: Context): McpErro
 const METADATA_BASE = 'https://archive.org/metadata';
 const DOWNLOAD_BASE = 'https://archive.org/download';
 
+const INSIDE_API: Upstream = {
+  name: 'The Internet Archive Search Inside API',
+  refusalCheck: 'verify the item has a searchable OCR document',
+};
+
 /** Readable text formats, lowercased, in the order the default pick prefers them. */
 const TEXT_FORMATS_PRIORITY = ['djvutxt', 'text', 'plain text'];
 
@@ -229,6 +242,121 @@ export class ArchiveMetadataService {
 
   constructor(config: AppConfig, _storage: StorageService) {
     this.headers = { 'User-Agent': getUserAgent(config.mcpServerVersion) };
+  }
+
+  /**
+   * Search one item's OCR index through the data node's fulltext/inside.php endpoint.
+   * The data-node host and item directory come from the Metadata API; only official IA
+   * data-node hostnames are accepted before the URL is constructed.
+   */
+  async searchInside(
+    identifier: string,
+    doc: string,
+    query: string,
+    ctx: Context,
+    deadline: CallDeadline,
+  ): Promise<InsideSearchResponse> {
+    const routing = await this.readMetadata(identifier, '', ctx, deadline, (raw) => {
+      if (raw.is_dark === true || (raw.metadata === undefined && raw.files === undefined)) {
+        throw itemNotFound(
+          ctx,
+          identifier,
+          `Item "${identifier}" not found in the Internet Archive or it is dark (restricted).`,
+        );
+      }
+      const host = isArchiveDataNode(raw.d1)
+        ? raw.d1
+        : isArchiveDataNode(raw.d2)
+          ? raw.d2
+          : undefined;
+      const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
+      const files = Array.isArray(raw.files) ? raw.files : [];
+      const scanDataFile = files.find((entry: unknown) => {
+        if (typeof entry !== 'object' || entry === null) return false;
+        const file = entry as Record<string, unknown>;
+        const name = typeof file.name === 'string' ? file.name : '';
+        const format = typeof file.format === 'string' ? file.format.toLowerCase() : '';
+        return /(?:^|_)scandata\.xml$/i.test(name) || format === 'scandata';
+      });
+      const scanDataName =
+        typeof scanDataFile === 'object' &&
+        scanDataFile !== null &&
+        typeof (scanDataFile as Record<string, unknown>).name === 'string'
+          ? ((scanDataFile as Record<string, unknown>).name as string)
+          : undefined;
+
+      if (!host || !dir) {
+        throw serviceUnavailable(
+          'The Internet Archive Metadata API did not provide a usable data-node location.',
+          unavailable(ctx),
+        );
+      }
+      return { host, dir, scanDataName };
+    });
+
+    const searchResult = await this.retry(INSIDE_API, ctx, deadline, async (signal) => {
+      let url: string;
+      try {
+        url = buildInsideSearchUrl(routing.host, identifier, doc, routing.dir, query);
+      } catch (err) {
+        throw serviceUnavailable(
+          'The Internet Archive Metadata API returned an invalid data-node location.',
+          unavailable(ctx),
+          { cause: err },
+        );
+      }
+
+      const response = await fetchWithTimeout(url, deadline.nextTimeoutMs(), ctx, {
+        headers: this.headers,
+        signal,
+      }).catch((err: unknown) => {
+        throw statusError(err, INSIDE_API, ctx);
+      });
+      const body = await response.text().catch((err: unknown) => {
+        throw bodyReadError(err, INSIDE_API.name);
+      });
+      try {
+        return parseInsideSearchResponse(body);
+      } catch (err) {
+        throw serviceUnavailable(
+          `${INSIDE_API.name} returned an unreadable response.`,
+          unavailable(ctx),
+          { cause: err },
+        );
+      }
+    });
+
+    // Search results report scan leaf numbers. Resolve them to BookReader's accessible index
+    // and printed labels when the item carries scandata.xml; do not guess when it does not.
+    if (!routing.scanDataName) {
+      return { ...searchResult, scanDataStatus: 'missing' };
+    }
+
+    const scanDataUrl = `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/${encodeURIComponent(routing.scanDataName)}`;
+    try {
+      const response = await fetchWithTimeout(scanDataUrl, deadline.nextTimeoutMs(), ctx, {
+        headers: this.headers,
+        signal: ctx.signal,
+      });
+      const xml = await response.text();
+      if (isHtmlPage(xml) || !/<pageData\b/i.test(xml)) {
+        ctx.log.warning('Scandata file was not readable XML', {
+          identifier,
+          scanDataFile: routing.scanDataName,
+        });
+        return { ...searchResult, scanDataStatus: 'unavailable' };
+      }
+      const pageMap = parseScanDataPageMap(xml);
+      return attachScanPageReferences(searchResult, pageMap, identifier);
+    } catch (err) {
+      if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+      ctx.log.warning('Could not resolve Search Inside leaves against scandata', {
+        identifier,
+        scanDataFile: routing.scanDataName,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { ...searchResult, scanDataStatus: 'unavailable' };
+    }
   }
 
   /**

@@ -47,6 +47,6 @@ export function getUserAgent(version: string): string {
   const cfg = getServerConfig();
   return (
     cfg.userAgent ??
-    `internet-archive-mcp-server/${version} (github.com/cyanheads/internet-archive-mcp-server)`
+    `internet-archive-mcp-server/${version} (github.com/moh1983taher-ai/internet-archive-mcp-server)`
   );
 }

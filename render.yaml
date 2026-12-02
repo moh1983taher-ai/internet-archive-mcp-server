@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: internet-archive-mcp-server
+    runtime: docker
+    branch: main
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - key: MCP_TRANSPORT_TYPE
+        value: http
+      - key: MCP_HTTP_HOST
+        value: 0.0.0.0
+      - key: MCP_HTTP_PORT
+        value: "10000"
+      - key: MCP_HTTP_ENDPOINT_PATH
+        value: /mcp
+      - key: MCP_SESSION_MODE
+        value: stateless
+      - key: MCP_AUTH_MODE
+        value: none
+      - key: MCP_LOG_LEVEL
+        value: info
+      - key: IA_USER_AGENT
+        value: "ResearchTools Archive MCP (https://github.com/moh1983taher-ai/internet-archive-mcp-server)"
+      - key: IA_REQUEST_TIMEOUT_MS
+        value: "30000"
+      - key: IA_MAX_SNAPSHOT_CHARS
+        value: "50000"

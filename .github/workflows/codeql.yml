@@ -78,4 +78,4 @@ jobs:
         run: bun run test
 
       - name: Run development checks
-        run: bun run devcheck --fast --no-fix --test
+        run: bun run devcheck --fast --no-fix
