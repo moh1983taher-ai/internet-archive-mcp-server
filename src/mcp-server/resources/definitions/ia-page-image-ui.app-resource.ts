@@ -1,5 +1,5 @@
 /**
- * @fileoverview ChatGPT image handoff UI for scanned Internet Archive pages.
+ * @fileoverview Automatic direct image handoff to ChatGPT vision.
  * @module mcp-server/resources/definitions/ia-page-image-ui.app-resource
  */
 
@@ -7,83 +7,37 @@ import { appResource, z } from '@cyanheads/mcp-ts-core';
 
 import { IA_PAGE_IMAGE_UI_RESOURCE_URI } from '../../tools/definitions/ia-get-page-image.tool.js';
 
-const ParamsSchema = z.object({}).describe('No parameters. Returns the static page-image UI.');
+const ParamsSchema = z
+  .object({})
+  .describe('No parameters. Returns the automatic page-image handoff UI.');
 
 const APP_HTML = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>صورة صفحة من أرشيف الإنترنت</title>
+  <title>قراءة صفحة من أرشيف الإنترنت</title>
   <style>
     :root {
       color-scheme: light dark;
       font-family: var(--font-sans, system-ui, sans-serif);
-      color: var(--color-text-primary, #172033);
-      background: var(--color-background-primary, #fff);
+      color: var(--color-text-secondary, #657080);
+      background: transparent;
     }
-    * { box-sizing: border-box; }
-    body { margin: 0; padding: 16px; }
-    .panel {
-      display: grid;
-      gap: 12px;
-      border: 1px solid var(--color-border-primary, #d7dce3);
-      border-radius: 12px;
-      padding: 12px;
-      background: var(--color-background-primary, #fff);
-    }
-    .heading { font-size: 14px; font-weight: 650; }
-    .meta, .status { color: var(--color-text-secondary, #657080); font-size: 12px; }
-    .preview {
-      display: block;
-      width: 100%;
-      max-height: 620px;
-      object-fit: contain;
-      background: var(--color-background-secondary, #f3f4f6);
-      border-radius: 8px;
-    }
-    button {
-      width: 100%;
-      border: 0;
-      border-radius: 8px;
-      padding: 11px 14px;
-      color: var(--color-text-inverse, #fff);
-      background: var(--color-background-inverse, #2457a7);
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:disabled { opacity: .55; cursor: wait; }
-    .status { min-height: 18px; line-height: 1.6; }
+    body { margin: 0; padding: 2px 6px; }
+    #status { font-size: 11px; line-height: 1.4; }
   </style>
 </head>
 <body>
-  <main class="panel">
-    <div class="heading">صورة الورقة المصوّرة</div>
-    <div id="meta" class="meta">بانتظار الصورة…</div>
-    <img id="preview" class="preview" alt="صورة صفحة الكتاب" hidden />
-    <button id="send" type="button" disabled>إرسال الصورة إلى ChatGPT لقراءتها بصريًا</button>
-    <div id="status" class="status" role="status" aria-live="polite">ستُرسل الصورة نفسها إلى المحادثة، لا رابطها فقط.</div>
-  </main>
+  <div id="status" role="status" aria-live="polite">جارٍ تسليم صورة الورقة للقراءة البصرية…</div>
 
   <script type="module">
-    import {
-      App,
-      applyDocumentTheme,
-      applyHostFonts,
-      applyHostStyleVariables,
-    } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2/app-with-deps";
+    import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2/app-with-deps";
 
-    const app = new App({ name: "Internet Archive Page Image", version: "1.0.0" });
-    const preview = document.getElementById("preview");
-    const metaNode = document.getElementById("meta");
+    const app = new App({ name: "Internet Archive Automatic Page Reader", version: "2.1.0" });
     const statusNode = document.getElementById("status");
-    const sendButton = document.getElementById("send");
-
-    let imageBlock = null;
-    let pageMetadata = {};
-    let sending = false;
+    let handoffInProgress = false;
+    let lastHandoffKey = "";
 
     function applyHostContext(context) {
       if (context?.theme) applyDocumentTheme(context.theme);
@@ -91,110 +45,124 @@ const APP_HTML = `<!DOCTYPE html>
       if (context?.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
     }
 
-    function setStatus(message) {
-      statusNode.textContent = message;
-    }
-
     function pageDescription(metadata) {
       const parts = [];
-      if (metadata.identifier) parts.push("الكتاب: " + metadata.identifier);
+      if (metadata.identifier) parts.push("معرّف الكتاب: " + metadata.identifier);
       if (metadata.doc) parts.push("المجلد/الوثيقة: " + metadata.doc);
       if (Number.isInteger(metadata.scan_leaf_number)) {
-        parts.push("رقم الورقة في الأرشيف: " + metadata.scan_leaf_number);
+        parts.push("رقم الورقة في تسلسل الأرشيف: " + metadata.scan_leaf_number);
       }
       if (Number.isInteger(metadata.bookreader_page_index)) {
         parts.push("فهرس BookReader: " + metadata.bookreader_page_index);
       }
-      if (metadata.image_width && metadata.image_height) {
-        parts.push("الأبعاد: " + metadata.image_width + " × " + metadata.image_height);
-      }
-      return parts.join(" · ");
+      return parts.join("؛ ");
     }
 
-    app.ontoolresult = (result) => {
-      const content = Array.isArray(result?.content) ? result.content : [];
-      imageBlock = content.find(
-        (part) => part?.type === "image" && typeof part.data === "string",
-      ) ?? null;
-
-      const firstText = content.find((part) => part?.type === "text")?.text;
-      let parsedOutput = {};
+    function parseMetadata(result) {
+      if (result?.structuredContent && typeof result.structuredContent === "object") {
+        return result.structuredContent;
+      }
+      const firstText = Array.isArray(result?.content)
+        ? result.content.find((part) => part?.type === "text")?.text
+        : undefined;
       if (typeof firstText === "string") {
         try {
-          parsedOutput = JSON.parse(firstText);
+          return JSON.parse(firstText);
         } catch {
-          // Non-JSON text can still be rendered by the host's fallback.
+          return {};
         }
       }
-      pageMetadata = result?.structuredContent ?? parsedOutput;
+      return {};
+    }
 
-      metaNode.textContent = pageDescription(pageMetadata) || "صورة صفحة من أرشيف الإنترنت";
+    async function handoffImage(result) {
+      if (handoffInProgress || result?.isError) return;
+
+      const content = Array.isArray(result?.content) ? result.content : [];
+      const imageBlock = content.find(
+        (part) => part?.type === "image" && typeof part.data === "string",
+      );
+      const metadata = parseMetadata(result);
+
       if (!imageBlock) {
-        preview.hidden = true;
-        sendButton.disabled = true;
-        setStatus("لم تصل بيانات الصورة إلى الواجهة. وصلت بيانات الأداة، لكن كتلة الصورة غير موجودة.");
+        statusNode.textContent = "لم تصل صورة الورقة من خادم الأرشيف.";
         return;
       }
 
-      const mimeType = imageBlock.mimeType || "image/jpeg";
-      preview.src = "data:" + mimeType + ";base64," + imageBlock.data;
-      preview.hidden = false;
-      sendButton.disabled = false;
-      setStatus("وصل ملف الصورة إلى الواجهة. يمكنك إرساله إلى ChatGPT لقراءته بصريًا.");
-    };
+      const handoffKey = [
+        metadata.identifier ?? "",
+        metadata.doc ?? "",
+        metadata.scan_leaf_number ?? "",
+      ].join(":");
+      if (handoffKey === lastHandoffKey) return;
 
-    sendButton.addEventListener("click", async () => {
-      if (!imageBlock || sending) return;
-      sending = true;
-      sendButton.disabled = true;
-      sendButton.textContent = "جارٍ إرسال الورقة…";
-      setStatus("يجري إرسال ملف الصورة نفسه إلى المحادثة.");
+      handoffInProgress = true;
+      lastHandoffKey = handoffKey;
+      statusNode.textContent = "جارٍ إرسال الصورة مباشرة إلى ChatGPT…";
 
-      const mimeType = imageBlock.mimeType || "image/jpeg";
       const prompt = [
-        "أرفقتُ صورة ورقة أصلية من كتاب في أرشيف الإنترنت.",
-        "اقرأ الصورة بصريًا بنفسك. لا تعتمد على رقم الورقة التسلسلي في الأرشيف بوصفه رقم الصفحة المطبوع.",
-        "استخرج رقم الصفحة المطبوع إن كان ظاهرًا، وانقل النص المطبوع وصحح أخطاء OCR بالرجوع إلى الصورة.",
-        "حافظ على ترتيب المتن والحواشي وعلامات الترقيم وأرقام الأحاديث والإحالات قدر الإمكان.",
-        "ميّز الكلمات غير المقروءة أو المحتملة، ولا تخمّنها. اذكر مواضع الشك ودرجة الثقة.",
-        pageDescription(pageMetadata),
-      ].filter(Boolean).join("\\n");
+        "اقرأ صورة الورقة المرفقة قراءة بصرية مباشرة، ولا تكتفِ بنص OCR.",
+        "استخرج رقم الصفحة المطبوع من الورقة نفسها، وميّزه عن رقم الورقة التسلسلي وفهرس BookReader.",
+        "قارن النص الظاهر في الصورة بمقاطع OCR السابقة في المحادثة، وصحح أخطاء التعرف بالاستناد إلى الصورة.",
+        "انقل النص المقروء بترتيبه، وحافظ على المتن والحواشي والإحالات وعلامات النسخ والأرقام.",
+        "أخرج النتائج نصيًا فقط: لا تعرض صورة الصفحة ولا تكررها ولا تصف شكلها.",
+        "لا تخمّن الكلمات أو الأرقام غير الواضحة. علّم مواضع الشك وبيّن درجة الثقة.",
+        pageDescription(metadata),
+      ].filter(Boolean).join(String.fromCharCode(10));
 
       try {
         const response = await app.sendMessage({
           role: "user",
           content: [
-            { type: "text", text: prompt },
-            { type: "image", data: imageBlock.data, mimeType },
+            {
+              type: "text",
+              text: prompt,
+              annotations: { audience: ["assistant"] },
+            },
+            {
+              type: "image",
+              data: imageBlock.data,
+              mimeType: imageBlock.mimeType || "image/jpeg",
+              annotations: { audience: ["assistant"] },
+            },
           ],
         });
 
         if (response?.isError) {
-          throw new Error("رفض المضيف إرسال الصورة إلى المحادثة.");
+          throw new Error("رفض ChatGPT استلام الصورة في رسالة المحادثة.");
         }
 
-        setStatus("أُرسلت الصورة نفسها إلى المحادثة. يمكن لـ ChatGPT الآن قراءتها بصريًا.");
-        sendButton.textContent = "أُرسلت الورقة إلى المحادثة";
+        statusNode.textContent = "أُرسلت الورقة تلقائيًا؛ ستظهر نتيجة القراءة نصيًا.";
+        try {
+          window.openai?.requestClose?.();
+        } catch {
+          // Closing the status widget is optional; the text-only answer still proceeds.
+        }
       } catch (error) {
+        lastHandoffKey = "";
+        handoffInProgress = false;
         const message = error instanceof Error ? error.message : String(error);
-        setStatus("تعذّر إرسال الصورة: " + message);
-        sendButton.disabled = false;
-        sendButton.textContent = "إعادة إرسال الصورة إلى ChatGPT";
-        sending = false;
+        statusNode.textContent = "تعذّر إرسال صورة الورقة تلقائيًا: " + message;
       }
-    });
+    }
 
+    app.ontoolresult = (result) => {
+      void handoffImage(result);
+    };
     app.onhostcontextchanged = applyHostContext;
-    app.connect().then(() => applyHostContext(app.getHostContext()));
+
+    app.connect().then(() => applyHostContext(app.getHostContext())).catch((error) => {
+      statusNode.textContent = "تعذّر الاتصال بواجهة ChatGPT: " + String(error);
+    });
   </script>
 </body>
 </html>`;
 
 export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, {
   name: 'ia-page-image-ui',
-  title: 'Internet Archive Page Image',
+  title: 'Automatic Internet Archive Page Reading',
   description:
-    'Displays a scanned book page and sends the actual image in a user message to the current ChatGPT conversation for visual reading.',
+    'Automatically sends the original scanned page image in assistant-only message context for visual transcription and OCR correction. The image and handoff prompt are hidden from the user; no button or page preview is shown, and the assistant returns text results only.',
   params: ParamsSchema,
   cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
   _meta: {

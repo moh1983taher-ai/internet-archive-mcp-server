@@ -17,7 +17,7 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
   resourceUri: IA_PAGE_IMAGE_UI_RESOURCE_URI,
   title: 'Get a Scanned Book Page Image',
   description:
-    'Fetch one scanned page from an Internet Archive book and return the actual JPEG as an MCP image content block. The linked page-image UI previews that image and lets the user attach the actual file to the current ChatGPT conversation for visual reading. Use after ia_search_inside when the printed page number, OCR text, or page contents need visual confirmation. Pass the exact scan_leaf_number and the same doc prefix returned by ia_search_inside; also pass bookreader_page_index when available so the fallback opens the correct visible page if scandata suppresses leaves. The default auto source fetches only the requested JP2 ZIP member through Archive ZIP-as-directory conversion (it does not download the whole ZIP), then falls back to BookReader JPEG if that member path is unavailable.',
+    'Fetch one scanned page from an Internet Archive book and return the actual JPEG as an MCP image content block. In ChatGPT, the linked UI automatically sends the original image and reading instruction in assistant-only message context, hidden from the user but available to the model. No button or page preview is shown. ChatGPT reads the image and returns only the corrected text, printed page number, footnotes, and uncertainty markers. Use after ia_search_inside when the printed page number, OCR text, or page contents need visual confirmation. Pass the exact scan_leaf_number and the same doc prefix returned by ia_search_inside; also pass bookreader_page_index when available so the fallback opens the correct visible page if scandata suppresses leaves. The default auto source fetches only the requested JP2 ZIP member through Archive ZIP-as-directory conversion (it does not download the whole ZIP), then falls back to BookReader JPEG if that member path is unavailable.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -148,7 +148,7 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
       deadline,
     );
 
-    // The image remains a native MCP image block and stays out of structuredContent.
+    // The linked app sends this original image block directly to ChatGPT and triggers visual reading.
     ctx.content.image(result.base64, result.mimeType);
     ctx.log.info('Internet Archive page image fetched', {
       identifier: item.identifier,
@@ -194,7 +194,7 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
           ? `**Image dimensions:** ${result.image_width} × ${result.image_height}`
           : undefined,
         `**Image URL:** ${result.image_url}`,
-        'The scanned page is attached above as an image content block. Use the linked page-image UI to send the actual image to the conversation for visual reading.',
+        'The linked ChatGPT UI automatically sends the original image in assistant-only message context for visual reading and OCR correction. The image is hidden from the user; no button or in-widget preview is required.',
       ]
         .filter((line): line is string => line !== undefined)
         .join('\\n'),

@@ -85,6 +85,14 @@ describe('iaGetPageImage', () => {
     expect(result.structuredContent).not.toHaveProperty('base64');
   });
 
+  it('describes automatic direct image handoff and text-only results', () => {
+    expect(iaGetPageImage.description).toContain(
+      'automatically sends the original image and reading instruction',
+    );
+    expect(iaGetPageImage.description).toContain('hidden from the user');
+    expect(iaGetPageImage.description).toContain('returns only the corrected text');
+  });
+
   it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
     expect(iaGetPageImage._meta).toMatchObject({
       ui: { resourceUri: 'ui://internet-archive/page-image.html' },
