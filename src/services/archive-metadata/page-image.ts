@@ -5,6 +5,14 @@
 
 const DOWNLOAD_BASE = 'https://archive.org/download';
 
+/** Reject ASCII control characters without embedding control ranges in a regular expression. */
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    if (value.charCodeAt(index) <= 0x1f) return true;
+  }
+  return false;
+}
+
 /** One safe, opaque component of an Archive item's download path. */
 export function isSafeArchivePathComponent(value: string, maxLength = 300): boolean {
   return (
@@ -16,7 +24,7 @@ export function isSafeArchivePathComponent(value: string, maxLength = 300): bool
     !value.includes(String.fromCharCode(92)) &&
     !value.includes('?') &&
     !value.includes('#') &&
-    !/[\u0000-\u001f]/u.test(value)
+    !hasControlCharacters(value)
   );
 }
 
@@ -55,18 +63,11 @@ export function buildJp2PageImageUrl(identifier: string, doc: string, leaf: numb
   }
   assertDocumentPrefix(doc);
 
-  const zipName = doc + '_jp2.zip';
-  const directoryName = doc + '_jp2';
-  const memberName = doc + '_' + String(leaf).padStart(4, '0') + '.jp2';
+  const zipName = `${doc}_jp2.zip`;
+  const directoryName = `${doc}_jp2`;
+  const memberName = `${doc}_${String(leaf).padStart(4, '0')}.jp2`;
 
-  return (
-    DOWNLOAD_BASE +
-    '/' + encodeURIComponent(identifier) +
-    '/' + encodeURIComponent(zipName) +
-    '/' + encodeURIComponent(directoryName) +
-    '/' + encodeURIComponent(memberName) +
-    '&ext=jpg'
-  );
+  return `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/${encodeURIComponent(zipName)}/${encodeURIComponent(directoryName)}/${encodeURIComponent(memberName)}&ext=jpg`;
 }
 
 /** BookReader's pre-rendered JPEG fallback; pageIndex is the zero-based visible page index. */
@@ -82,11 +83,7 @@ export function buildBookReaderPageImageUrl(
     throw new TypeError('Invalid BookReader page index.');
   }
 
-  return (
-    DOWNLOAD_BASE +
-    '/' + encodeURIComponent(identifier) +
-    '/page/n' + String(pageIndex) + '_' + size + '.jpg'
-  );
+  return `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/page/n${pageIndex}_${size}.jpg`;
 }
 
 /** Confirm an actual JPEG payload rather than accepting an HTML error page with status 200. */
@@ -114,7 +111,12 @@ export function jpegDimensions(bytes: Uint8Array): { width: number; height: numb
     offset += 1;
 
     if (marker === undefined) return;
-    if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+    if (
+      marker === 0xd8 ||
+      marker === 0xd9 ||
+      marker === 0x01 ||
+      (marker >= 0xd0 && marker <= 0xd7)
+    ) {
       continue;
     }
     if (offset + 1 >= bytes.length) return;

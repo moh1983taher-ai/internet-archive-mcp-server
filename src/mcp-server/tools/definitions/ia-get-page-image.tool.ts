@@ -8,8 +8,8 @@ import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
 import { requireItemReference } from '@/services/archive-metadata/item-reference.js';
-import { startCallDeadline } from '@/services/call-deadline.js';
 import { isSafeArchivePathComponent } from '@/services/archive-metadata/page-image.js';
+import { startCallDeadline } from '@/services/call-deadline.js';
 
 export const iaGetPageImage = tool('ia_get_page_image', {
   title: 'Get a Scanned Book Page Image',
@@ -74,8 +74,16 @@ export const iaGetPageImage = tool('ia_get_page_image', {
     image_url: z.string().describe('Exact archive.org image URL fetched.'),
     mime_type: z.literal('image/jpeg').describe('MIME type of the image content block.'),
     size_bytes: z.number().int().describe('JPEG payload size in bytes.'),
-    image_width: z.number().int().optional().describe('JPEG pixel width when present in its SOF marker.'),
-    image_height: z.number().int().optional().describe('JPEG pixel height when present in its SOF marker.'),
+    image_width: z
+      .number()
+      .int()
+      .optional()
+      .describe('JPEG pixel width when present in its SOF marker.'),
+    image_height: z
+      .number()
+      .int()
+      .optional()
+      .describe('JPEG pixel height when present in its SOF marker.'),
   }),
 
   errors: [
@@ -107,7 +115,8 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       reason: 'page_image_not_found',
       code: JsonRpcErrorCode.NotFound,
       when: 'The requested JP2 archive member is not available and the caller selected the jp2-only source.',
-      recovery: 'Use source auto or bookreader, or verify the doc and scan leaf against ia_search_inside.',
+      recovery:
+        'Use source auto or bookreader, or verify the doc and scan leaf against ia_search_inside.',
       severity: 'warning',
       thrownBy: 'service',
     },
@@ -166,19 +175,19 @@ export const iaGetPageImage = tool('ia_get_page_image', {
     {
       type: 'text',
       text: [
-        '**Book:** ' + escapeMarkdownInline(result.identifier),
-        '**Document:** ' + escapeMarkdownInline(result.doc),
-        '**Scan leaf:** ' + result.scan_leaf_number,
+        `**Book:** ${escapeMarkdownInline(result.identifier)}`,
+        `**Document:** ${escapeMarkdownInline(result.doc)}`,
+        `**Scan leaf:** ${result.scan_leaf_number}`,
         result.bookreader_page_index !== undefined
-          ? '**BookReader page index:** ' + result.bookreader_page_index
+          ? `**BookReader page index:** ${result.bookreader_page_index}`
           : undefined,
-        '**Image source:** ' + result.image_source,
-        '**MIME type:** ' + result.mime_type,
-        '**Image size:** ' + result.size_bytes.toLocaleString() + ' bytes',
-        result.image_width && result.image_height
-          ? '**Image dimensions:** ' + result.image_width + ' × ' + result.image_height
+        `**Image source:** ${result.image_source}`,
+        `**MIME type:** ${result.mime_type}`,
+        `**Image size:** ${result.size_bytes.toLocaleString()} bytes`,
+        result.image_width !== undefined && result.image_height !== undefined
+          ? `**Image dimensions:** ${result.image_width} × ${result.image_height}`
           : undefined,
-        '**Image URL:** ' + result.image_url,
+        `**Image URL:** ${result.image_url}`,
         'The scanned page is attached above as an image content block for visual inspection.',
       ]
         .filter((line): line is string => line !== undefined)

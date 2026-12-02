@@ -38,17 +38,17 @@ import {
   parseInsideSearchResponse,
   parseScanDataPageMap,
 } from './inside-search.js';
-import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
 import {
+  type ArchivePageImage,
+  type BookReaderImageSize,
   buildBookReaderPageImageUrl,
   buildJp2PageImageUrl,
   isJpegBytes,
   jpegDimensions,
-  type ArchivePageImage,
-  type BookReaderImageSize,
   type PageImageDeliverySource,
   type PageImagePreference,
 } from './page-image.js';
+import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
 /** Cursor lifetime in seconds; records contain identity and decoder positions, never text. */
@@ -484,7 +484,7 @@ export class ArchiveMetadataService {
 
     if (preference !== 'bookreader') {
       const files = await this.getFiles(identifier, ctx, deadline);
-      const expectedZip = (doc + '_jp2.zip').toLocaleLowerCase();
+      const expectedZip = `${doc}_jp2.zip`.toLocaleLowerCase();
       const zipFile = files.find((file) => file.name.toLocaleLowerCase() === expectedZip);
 
       if (zipFile && !zipFile.private) {
