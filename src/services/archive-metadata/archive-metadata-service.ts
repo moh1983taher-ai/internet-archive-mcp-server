@@ -32,6 +32,12 @@ import {
 } from '../upstream-errors.js';
 import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
+import {
+  buildInsideSearchUrl,
+  isArchiveDataNode,
+  parseInsideSearchResponse,
+  type InsideSearchResponse,
+} from './inside-search.js';
 
 /** Cursor lifetime in seconds; records contain identity and decoder positions, never text. */
 const CURSOR_TTL = 3_600;
@@ -175,6 +181,11 @@ function searchStalled(file: string, searchStart: number, ctx: Context): McpErro
 const METADATA_BASE = 'https://archive.org/metadata';
 const DOWNLOAD_BASE = 'https://archive.org/download';
 
+const INSIDE_API: Upstream = {
+  name: 'The Internet Archive Search Inside API',
+  refusalCheck: 'verify the item has a searchable OCR document',
+};
+
 /** Readable text formats, lowercased, in the order the default pick prefers them. */
 const TEXT_FORMATS_PRIORITY = ['djvutxt', 'text', 'plain text'];
 
@@ -248,6 +259,74 @@ export class ArchiveMetadataService {
    * `archive_unavailable` (see `retry` and `statusError`), the call's `deadline` running out
    * included.
    */
+  /**
+   * Search one item's OCR index through the data node's fulltext/inside.php endpoint.
+   * The data-node host and item directory come from the Metadata API; only official IA
+   * data-node hostnames are accepted before the URL is constructed.
+   */
+  async searchInside(
+    identifier: string,
+    doc: string,
+    query: string,
+    ctx: Context,
+    deadline: CallDeadline,
+  ): Promise<InsideSearchResponse> {
+    const routing = await this.readMetadata(identifier, '', ctx, deadline, (raw) => {
+      if (raw.is_dark === true || (raw.metadata === undefined && raw.files === undefined)) {
+        throw itemNotFound(
+          ctx,
+          identifier,
+          `Item "${identifier}" not found in the Internet Archive or it is dark (restricted).`,
+        );
+      }
+      const host = isArchiveDataNode(raw.d1)
+        ? raw.d1
+        : isArchiveDataNode(raw.d2)
+          ? raw.d2
+          : undefined;
+      const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
+      if (!host || !dir) {
+        throw serviceUnavailable(
+          'The Internet Archive Metadata API did not provide a usable data-node location.',
+          unavailable(ctx),
+        );
+      }
+      return { host, dir };
+    });
+
+    return this.retry(INSIDE_API, ctx, deadline, async (signal) => {
+      let url: string;
+      try {
+        url = buildInsideSearchUrl(routing.host, identifier, doc, routing.dir, query);
+      } catch (err) {
+        throw serviceUnavailable(
+          'The Internet Archive Metadata API returned an invalid data-node location.',
+          unavailable(ctx),
+          { cause: err },
+        );
+      }
+
+      const response = await fetchWithTimeout(url, deadline.nextTimeoutMs(), ctx, {
+        headers: this.headers,
+        signal,
+      }).catch((err: unknown) => {
+        throw statusError(err, INSIDE_API, ctx);
+      });
+      const body = await response.text().catch((err: unknown) => {
+        throw bodyReadError(err, INSIDE_API.name);
+      });
+      try {
+        return parseInsideSearchResponse(body);
+      } catch (err) {
+        throw serviceUnavailable(
+          `${INSIDE_API.name} returned an unreadable response.`,
+          unavailable(ctx),
+          { cause: err },
+        );
+      }
+    });
+  }
+
   getItem(identifier: string, ctx: Context, deadline: CallDeadline): Promise<ArchiveItem> {
     return this.readMetadata(identifier, '', ctx, deadline, (raw) => {
       // Dark/restricted items return HTTP 200 with routing fields but no metadata or files.

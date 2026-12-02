@@ -1,0 +1,191 @@
+/**
+ * @fileoverview Search a scanned Internet Archive book using its inside.php full-text index.
+ * @module mcp-server/tools/definitions/ia-search-inside
+ */
+
+import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
+import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
+import { requireItemReference } from '@/services/archive-metadata/item-reference.js';
+import { startCallDeadline } from '@/services/call-deadline.js';
+
+/** Infer inside.php's document key when the caller supplied a direct OCR-file URL. */
+function inferredDocument(identifier: string, file?: string): string {
+  if (!file) return identifier;
+  const name = file.split('/').at(-1) ?? file;
+  return name.replace(/_(?:djvu|abbyy)\.(?:txt|xml|gz)$/i, '').replace(/\.(?:txt|xml|gz)$/i, '');
+}
+
+export const iaSearchInside = tool('ia_search_inside', {
+  title: 'Search Inside an Internet Archive Book',
+  description:
+    'Search within one scanned Internet Archive book using the Archive’s inside.php full-text index. Returns matching OCR passages, the OCR page number for each passage, page dimensions, and word-box coordinates when available. IMPORTANT: an OCR page number is an internal scan/index position, not necessarily the printed page number. Verify printed pagination against scandata or the page image before citing it. The document key defaults to the item identifier; for a multi-document item or a book whose document name differs from the identifier, pass doc as the BookReader document prefix (usually the OCR filename without the _djvu.txt or _abbyy.gz suffix). The query is sent as a phrase search unless already enclosed in double quotes.',
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
+
+  input: z.object({
+    identifier: z
+      .string()
+      .trim()
+      .min(1, 'Provide an Internet Archive item identifier or archive.org item URL.')
+      .describe(
+        'Internet Archive item identifier, such as "prideprejudice00aust", or an archive.org item URL. For a specific document file, a /download/ URL can name that file.',
+      ),
+    query: z
+      .string()
+      .trim()
+      .min(1, 'The search phrase must not be blank.')
+      .max(500, 'The search phrase must be 500 characters or fewer.')
+      .describe('A distinctive word or phrase to search within the scanned book’s OCR text.'),
+    doc: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe(
+        'Optional BookReader document key. Omit for a single-document item; for multiple documents, use the document prefix shown in the BookReader search request, usually the OCR filename without its _djvu.txt or _abbyy.gz suffix.',
+      ),
+    max_matches: z
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .default(10)
+      .describe('Maximum number of matching passages to return (default 10, maximum 50).'),
+  }),
+
+  output: z.object({
+    identifier: z.string().describe('The Internet Archive item identifier.'),
+    doc: z.string().describe('The BookReader document key used for the search.'),
+    query: z.string().describe('The search phrase supplied by the caller.'),
+    book_url: z.string().describe('Link to the Internet Archive book viewer.'),
+    page_count: z.number().optional().describe('Number of OCR pages indexed for this document.'),
+    body_length: z.number().optional().describe('Length of the indexed OCR text.'),
+    indexed: z.boolean().optional().describe('Whether the item reports an active full-text index.'),
+    leaf0_missing: z
+      .boolean()
+      .optional()
+      .describe('Whether the first OCR page is missing from the index.'),
+    matches_truncated: z
+      .boolean()
+      .describe('True when the API returned more matches than max_matches.'),
+    matches: z.array(
+      z.object({
+        text: z.string().describe('The matching OCR passage, with matched words marked by triple braces.'),
+        pages: z.array(
+          z.object({
+            ocr_page_number: z
+              .number()
+              .describe('Internal OCR/scan page number; not necessarily the printed page number.'),
+            page_width: z.number().optional(),
+            page_height: z.number().optional(),
+            boxes: z.array(
+              z.object({
+                l: z.number().optional(),
+                t: z.number().optional(),
+                r: z.number().optional(),
+                b: z.number().optional(),
+              }),
+            ),
+          }),
+        ),
+      }),
+    ),
+    api_error: z.string().optional().describe('An error reported by the Archive full-text service.'),
+  }),
+
+  errors: [
+    {
+      reason: 'invalid_identifier',
+      code: JsonRpcErrorCode.InvalidParams,
+      when: 'identifier is not a bare Internet Archive item identifier or an archive.org item URL.',
+      recovery: 'Use an identifier returned by ia_search_items or a URL under archive.org/details.',
+      severity: 'warning',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'item_not_found',
+      code: JsonRpcErrorCode.NotFound,
+      when: 'The item does not exist or is dark/restricted in the Internet Archive.',
+      recovery: 'Verify the identifier with ia_search_items or ia_get_item.',
+      severity: 'warning',
+      thrownBy: 'service',
+    },
+    {
+      reason: 'archive_unavailable',
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      when: 'The metadata API or inside.php did not return a usable response within the request deadline.',
+      recovery: 'Retry later, or verify the book and its OCR index in the Internet Archive viewer.',
+      severity: 'warning',
+      thrownBy: 'service',
+    },
+  ],
+
+  async handler(input, ctx) {
+    const deadline = startCallDeadline(ctx.signal);
+    const item = requireItemReference(input.identifier, ctx);
+    const doc = input.doc || inferredDocument(item.identifier, item.file);
+    const result = await getArchiveMetadataService().searchInside(
+      item.identifier,
+      doc,
+      input.query,
+      ctx,
+      deadline,
+    );
+    const matches = result.matches.slice(0, input.max_matches);
+
+    ctx.log.info('Internet Archive book searched', {
+      identifier: item.identifier,
+      doc,
+      matchCount: matches.length,
+      matchesTruncated: result.matches.length > matches.length,
+    });
+
+    return {
+      identifier: item.identifier,
+      doc,
+      query: input.query,
+      book_url: `https://archive.org/details/${encodeURIComponent(item.identifier)}`,
+      ...(result.pageCount !== undefined && { page_count: result.pageCount }),
+      ...(result.bodyLength !== undefined && { body_length: result.bodyLength }),
+      ...(result.indexed !== undefined && { indexed: result.indexed }),
+      ...(result.leaf0Missing !== undefined && { leaf0_missing: result.leaf0Missing }),
+      matches_truncated: result.matches.length > matches.length,
+      matches: matches.map((match) => ({
+        text: match.text,
+        pages: match.pages.map((page) => ({
+          ocr_page_number: page.page,
+          ...(page.pageWidth !== undefined && { page_width: page.pageWidth }),
+          ...(page.pageHeight !== undefined && { page_height: page.pageHeight }),
+          boxes: page.boxes,
+        })),
+      })),
+      ...(result.error && { api_error: result.error }),
+    };
+  },
+
+  format: (result) => {
+    const lines = [
+      `**Book:** [${escapeMarkdownInline(result.identifier)}](${result.book_url})`,
+      `**Document:** ${escapeMarkdownInline(result.doc)}`,
+      `**Search phrase:** ${escapeMarkdownInline(result.query)}`,
+      `**OCR pages indexed:** ${result.page_count?.toLocaleString() ?? 'not reported'}`,
+      `**Matches returned:** ${result.matches.length}${result.matches_truncated ? ' (more matches were available)' : ''}`,
+    ];
+
+    result.matches.forEach((match, index) => {
+      lines.push('', `**Match ${index + 1}:**`, escapeMarkdownInline(match.text));
+      for (const page of match.pages) {
+        lines.push(
+          `- OCR page ${page.ocr_page_number}${page.page_width && page.page_height ? ` (${page.page_width} × ${page.page_height})` : ''}`,
+        );
+      }
+    });
+
+    if (result.matches.length === 0) lines.push('', 'No matching passages were returned by the full-text index.');
+    if (result.api_error) lines.push('', `**Archive service note:** ${escapeMarkdownInline(result.api_error)}`);
+    lines.push('', '_OCR page numbers are not treated as printed page numbers without scan verification._');
+    return [{ type: 'text', text: lines.join('\n') }];
+  },
+});
