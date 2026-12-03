@@ -78,8 +78,8 @@ describe('iaSearchBook', () => {
           ],
         },
       ],
-      search_incomplete: false,
-      truncated: false,
+      search_incomplete: 'لا',
+      truncated: 'لا',
     });
   });
 
@@ -132,14 +132,14 @@ describe('iaSearchBook', () => {
   it('reports incomplete OCR coverage without exposing volume diagnostics', () => {
     const rendered = iaSearchBook.format!({
       matches: [],
-      search_incomplete: true,
-      truncated: false,
+      search_incomplete: 'نعم',
+      truncated: 'لا',
     })
       .map((block) => block.text ?? '')
       .join('\n');
 
-    expect(rendered).toContain('حالة البحث:** غير مكتمل');
-    expect(rendered).toContain('نتائج إضافية:** لا');
+    expect(rendered).toContain('هل البحث غير مكتمل؟** نعم');
+    expect(rendered).toContain('هل توجد نتائج إضافية؟** لا');
   });
 
   it('passes the compact response through the complete MCP tool contract', async () => {
