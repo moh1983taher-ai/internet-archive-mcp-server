@@ -86,9 +86,7 @@ describe('iaGetPageImage', () => {
   });
 
   it('describes the ChatGPT file upload and model-visible image handoff', () => {
-    expect(iaGetPageImage.description).toContain(
-      'uploads the JPEG through ChatGPT’s file bridge',
-    );
+    expect(iaGetPageImage.description).toContain('uploads the JPEG through ChatGPT’s file bridge');
     expect(iaGetPageImage.description).toContain('model-visible imageIds state');
     expect(iaGetPageImage.description).toContain('assistant-only reading turn');
   });
