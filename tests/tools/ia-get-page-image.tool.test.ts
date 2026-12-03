@@ -85,20 +85,16 @@ describe('iaGetPageImage', () => {
     expect(result.structuredContent).not.toHaveProperty('base64');
   });
 
-  it('describes the ChatGPT Web assistant-only image-message handoff', () => {
-    expect(iaGetPageImage.description).toContain(
-      'sends the original JPEG and visual-reading prompt together',
-    );
-    expect(iaGetPageImage.description).toContain('one assistant-only MCP Apps ui/message request');
-    expect(iaGetPageImage.description).toContain(
-      'does not currently support image blocks in model-context updates',
-    );
+  it('describes the ChatGPT file-upload and imageIds handoff', () => {
+    expect(iaGetPageImage.description).toContain('window.openai.uploadFile');
+    expect(iaGetPageImage.description).toContain('widgetState.imageIds');
+    expect(iaGetPageImage.description).toContain('sendFollowUpMessage');
   });
 
-  it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
+  it('registers a versioned linked MCP App resource for the ChatGPT image handoff UI', () => {
     expect(iaGetPageImage._meta).toMatchObject({
-      ui: { resourceUri: 'ui://internet-archive/page-image.html' },
-      'ui/resourceUri': 'ui://internet-archive/page-image.html',
+      ui: { resourceUri: 'ui://internet-archive/page-image-v2.html' },
+      'ui/resourceUri': 'ui://internet-archive/page-image-v2.html',
     });
   });
 
