@@ -65,8 +65,13 @@ function createHarness(options: HarnessOptions = {}): {
     }
   }
 
-  const openai = {
-    widgetState: { existingFlag: 'preserved' } as WidgetState,
+  const openai: {
+    widgetState: WidgetState;
+    uploadFile: (file: UploadedFile) => Promise<{ fileId?: string }>;
+    setWidgetState: (nextState: WidgetState) => void;
+    sendFollowUpMessage: (args: { prompt: string }) => Promise<void>;
+  } = {
+    widgetState: { existingFlag: 'preserved' },
     async uploadFile(file: UploadedFile): Promise<{ fileId?: string }> {
       uploads.push(file);
       return options.uploadFile
