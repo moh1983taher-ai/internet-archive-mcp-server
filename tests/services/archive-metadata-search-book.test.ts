@@ -93,7 +93,7 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
     expect(result.truncated).toBe(false);
     expect(result.failures).toEqual([]);
     expect(result.matches).toHaveLength(3);
-    expect(result.matches[0]).toMatchObject({
+    expect(result.matches.find((match) => match.doc === 'شرح مختصر القدوري ج 1')).toMatchObject({
       doc: 'شرح مختصر القدوري ج 1',
       query: 'target phrase',
       pages: [{ page: 2, bookReaderIndex: 2, printedPageNumber: '17' }],
