@@ -12,7 +12,7 @@ const ParamsSchema = z
   .object({})
   .describe('No parameters. Returns the automatic page-image upload and reading UI.');
 
-const APP_HTML = \`<!DOCTYPE html>
+const APP_HTML = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
@@ -34,22 +34,7 @@ const APP_HTML = \`<!DOCTYPE html>
 
   <script type="module">
     import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2/app-with-deps";
-    \${IA_PAGE_IMAGE_HANDOFF_SCRIPT}
+    ${IA_PAGE_IMAGE_HANDOFF_SCRIPT}
   </script>
 </body>
-</html>\`;
-
-export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, {
-  name: 'ia-page-image-ui',
-  title: 'Automatic Internet Archive Page Reading',
-  description:
-    'Uploads the original JPEG using ChatGPT uploadFile, attaches its file ID to the next model turn with widgetState.imageIds, and starts the visual-reading request with sendFollowUpMessage. Does not render a page preview.',
-  params: ParamsSchema,
-  cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
-  _meta: {
-    ui: {
-      csp: { resourceDomains: ['https://unpkg.com'] },
-    },
-  },
-  handler: () => APP_HTML,
-});
+</html>`;
