@@ -96,7 +96,7 @@ describe('iaSearchInside', () => {
     const output = {
       identifier: 'book_identifier',
       query: 'the phrase',
-      truncated: true,
+      truncated: 'نعم',
       matches: [
         {
           text: 'A line with the phrase inside it.',
@@ -123,7 +123,7 @@ describe('iaSearchInside', () => {
     expect(rendered).not.toContain('Word boxes');
     expect(rendered).not.toContain('2134 × 3328');
     expect(rendered).not.toContain('BookReader index');
-    expect(rendered).toContain('نتائج إضافية:** نعم، لم تُعرض كلها');
+    expect(rendered).toContain('هل توجد نتائج إضافية؟** نعم');
   });
 
   it('passes the compact response through the complete MCP tool contract', async () => {
