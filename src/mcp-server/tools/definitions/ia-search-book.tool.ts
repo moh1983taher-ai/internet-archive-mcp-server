@@ -12,9 +12,6 @@ import { startCallDeadline } from '@/services/call-deadline.js';
 
 const pageSchema = z
   .object({
-    scan_leaf_number: z
-      .number()
-      .describe('Internal scan leaf number; it is not a printed page number.'),
     printed_page_number: z
       .string()
       .optional()
@@ -77,12 +74,11 @@ export const iaSearchBook = tool('ia_search_book', {
   }),
 
   output: z.object({
-    identifier: z.string().describe('The Internet Archive item identifier.'),
     matches: z.array(matchSchema).describe('OCR passages linked directly to their exact pages.'),
     search_incomplete: z
       .boolean()
       .describe('Whether one or more OCR documents were not searched successfully.'),
-    additional_matches: z
+    truncated: z
       .boolean()
       .describe('Whether additional matching passages were omitted by the result limit.'),
   }),
@@ -136,11 +132,9 @@ export const iaSearchBook = tool('ia_search_book', {
     );
 
     return {
-      identifier: item.identifier,
       matches: result.matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
-          scan_leaf_number: page.page,
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
           }),
@@ -148,13 +142,12 @@ export const iaSearchBook = tool('ia_search_book', {
         })),
       })),
       search_incomplete: result.documentsTruncated || result.failures.length > 0,
-      additional_matches: result.truncated,
+      truncated: result.truncated,
     };
   },
 
   format: (result) => {
     const lines: string[] = [];
-    let pageReferences = 0;
 
     for (const match of result.matches) {
       if (match.pages.length === 0) {
@@ -164,7 +157,6 @@ export const iaSearchBook = tool('ia_search_book', {
       }
 
       for (const page of match.pages) {
-        pageReferences += 1;
         lines.push('', '**النص المطابق في OCR:**', escapeMarkdownInline(match.text));
 
         if (page.printed_page_number) {
@@ -178,9 +170,8 @@ export const iaSearchBook = tool('ia_search_book', {
         } else {
           lines.push(
             '**رقم الصفحة المطبوع:** غير متوفر في بيانات الأرشيف.',
-            `**رقم الورقة التسلسلي في الأرشيف:** ${page.scan_leaf_number} (ليس رقم الصفحة المطبوع).`,
             ...(page.page_url
-              ? [`**رابط الورقة المطابقة:** [فتح الصفحة مباشرة](${page.page_url})`]
+              ? [`**رابط الصفحة المطابقة:** [فتح الصفحة مباشرة](${page.page_url})`]
               : ['رابط الصفحة المطابقة غير متوفر.']),
           );
         }
@@ -193,15 +184,10 @@ export const iaSearchBook = tool('ia_search_book', {
       );
     }
 
-    if (result.search_incomplete) {
-      lines.push('', 'تنبيه: لم يكتمل البحث في جميع ملفات OCR المتاحة.');
-    }
-    if (result.additional_matches) {
-      lines.push('', 'تنبيه: توجد نتائج مطابقة أخرى لم تُعرض بسبب حد النتائج.');
-    }
-    if (pageReferences === 0 && result.matches.length > 0) {
-      lines.push('', 'لم يُرجع الأرشيف رابطًا مباشرًا للصفحة المطابقة.');
-    }
+    lines.push(
+      '',
+      `**حالة البحث:** ${result.search_incomplete ? 'غير مكتمل في بعض ملفات OCR' : 'اكتمل'}؛ **نتائج إضافية:** ${result.truncated ? 'نعم' : 'لا'}.`,
+    );
 
     return [{ type: 'text', text: lines.join('\n') }];
   },
