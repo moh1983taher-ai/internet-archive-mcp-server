@@ -19,9 +19,6 @@ function inferredDocument(identifier: string, file?: string): string {
 
 const insideSearchPageSchema = z
   .object({
-    scan_leaf_number: z
-      .number()
-      .describe('Internal scan leaf number; it is not the printed page number.'),
     printed_page_number: z
       .string()
       .optional()
@@ -85,7 +82,6 @@ export const iaSearchInside = tool('ia_search_inside', {
 
   output: z.object({
     identifier: z.string().describe('The Internet Archive item identifier.'),
-    query: z.string().describe('The search phrase supplied by the caller.'),
     matches: z
       .array(insideSearchMatchSchema)
       .describe('OCR passages linked directly to their exact scanned pages.'),
@@ -147,12 +143,10 @@ export const iaSearchInside = tool('ia_search_inside', {
 
     return {
       identifier: item.identifier,
-      query: input.query,
       truncated: result.matches.length > matches.length,
       matches: matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
-          scan_leaf_number: page.page,
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
           }),
@@ -188,9 +182,8 @@ export const iaSearchInside = tool('ia_search_inside', {
         } else {
           lines.push(
             '**رقم الصفحة المطبوع:** غير متوفر في بيانات الأرشيف.',
-            `**رقم الورقة التسلسلي في الأرشيف:** ${page.scan_leaf_number} (ليس رقم الصفحة المطبوع).`,
             ...(page.page_url
-              ? [`**رابط الورقة المطابقة:** [فتح الصفحة مباشرة](${page.page_url})`]
+              ? [`**رابط الصفحة المطابقة:** [فتح الصفحة مباشرة](${page.page_url})`]
               : ['رابط الصفحة المطابقة غير متوفر.']),
           );
         }
@@ -203,9 +196,10 @@ export const iaSearchInside = tool('ia_search_inside', {
         'لم يعثر فهرس OCR على العبارة. ولا يثبت ذلك خلو الكتاب منها؛ فقد تؤثر أخطاء OCR أو نقص الفهرسة.',
       );
     }
-    if (result.truncated) {
-      lines.push('', 'تنبيه: توجد نتائج إضافية لم تُعرض بسبب حد النتائج.');
-    }
+    lines.push(
+      '',
+      `**نتائج إضافية:** ${result.truncated ? 'نعم، لم تُعرض كلها' : 'لا'}.`,
+    );
     if (result.api_error) {
       lines.push('', `**تنبيه من خدمة الأرشيف:** ${escapeMarkdownInline(result.api_error)}`);
     }
