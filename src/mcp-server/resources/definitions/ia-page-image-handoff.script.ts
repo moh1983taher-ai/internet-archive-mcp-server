@@ -6,7 +6,7 @@
  * as the supported host-specific path for making widget images visible to the model.
  */
 
-export const IA_PAGE_IMAGE_HANDOFF_SCRIPT = String.raw\`
+export const IA_PAGE_IMAGE_HANDOFF_SCRIPT = String.raw`
 const app = new App({ name: "Internet Archive Page Reader", version: "3.3.0" });
 const statusNode = document.getElementById("status");
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
@@ -73,7 +73,7 @@ function decodeImageBlock(imageBlock) {
     throw new Error("بيانات صورة الورقة فارغة.");
   }
 
-  const compactBase64 = imageBlock.data.replace(/\\s/g, "");
+  const compactBase64 = imageBlock.data.replace(/\s/g, "");
   const maxBase64Length = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
   if (compactBase64.length > maxBase64Length) {
     throw new Error("حجم صورة الورقة يتجاوز الحد المسموح.");
@@ -196,4 +196,4 @@ app.connect()
   .catch((error) => {
     statusNode.textContent = "تعذّر الاتصال بواجهة ChatGPT: " + String(error);
   });
-\`;
+`;
