@@ -1,5 +1,5 @@
 /**
- * @fileoverview Runtime tests for the automatic MCP Apps image-context handoff.
+ * @fileoverview Runtime tests for the assistant-only JPEG message handoff.
  * @module tests/resources/ia-page-image-handoff.script.test
  */
 
@@ -7,34 +7,22 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { IA_PAGE_IMAGE_HANDOFF_SCRIPT } from '@/mcp-server/resources/definitions/ia-page-image-handoff.script.js';
 
-type CapturedEvent = {
+type MessageContent = {
   type: string;
-  params?: {
-    content?: Array<{
-      type: string;
-      text?: string;
-      data?: string;
-      mimeType?: string;
-      annotations?: { audience: string[] };
-    }>;
-    structuredContent?: Record<string, unknown>;
-  };
-  message?: {
-    role: string;
-    content: Array<{
-      type: string;
-      text?: string;
-      data?: string;
-      mimeType?: string;
-      annotations?: { audience: string[] };
-    }>;
-  };
+  text?: string;
+  data?: string;
+  mimeType?: string;
+  annotations?: { audience: string[] };
+};
+
+type CapturedMessage = {
+  role: string;
+  content: MessageContent[];
 };
 
 type HarnessApp = {
   ontoolresult?: (result: unknown) => Promise<void>;
-  updateModelContext?: (params: CapturedEvent['params']) => Promise<void>;
-  sendMessage: (message: CapturedEvent['message']) => Promise<{ isError?: boolean }>;
+  sendMessage: (message: CapturedMessage) => Promise<{ isError?: boolean }>;
 };
 
 const sampleResult = {
@@ -47,26 +35,20 @@ const sampleResult = {
   content: [{ type: 'image', data: '/9j/2Q==', mimeType: 'image/jpeg' }],
 };
 
-function createHarness(withUpdateModelContext = true): {
+function createHarness(sendMessage?: HarnessApp['sendMessage']): {
   app: HarnessApp;
-  events: CapturedEvent[];
+  messages: CapturedMessage[];
   statusNode: { textContent: string };
 } {
-  const events: CapturedEvent[] = [];
+  const messages: CapturedMessage[] = [];
   const statusNode = { textContent: '' };
   const state: { app: HarnessApp | null } = { app: null };
 
   class FakeApp {
     ontoolresult?: (result: unknown) => Promise<void>;
-    updateModelContext?: (params: CapturedEvent['params']) => Promise<void>;
 
     constructor() {
       state.app = this;
-      if (withUpdateModelContext) {
-        this.updateModelContext = async (params) => {
-          events.push({ type: 'updateModelContext', params });
-        };
-      }
     }
 
     async connect(): Promise<void> {}
@@ -75,9 +57,9 @@ function createHarness(withUpdateModelContext = true): {
       return {};
     }
 
-    async sendMessage(message: CapturedEvent['message']): Promise<{ isError?: boolean }> {
-      events.push({ type: 'sendMessage', message });
-      return {};
+    async sendMessage(message: CapturedMessage): Promise<{ isError?: boolean }> {
+      messages.push(message);
+      return sendMessage ? sendMessage(message) : {};
     }
   }
 
@@ -90,39 +72,17 @@ function createHarness(withUpdateModelContext = true): {
   });
 
   if (!state.app) throw new Error('MCP Apps runtime did not initialize.');
-  return { app: state.app, events, statusNode };
+  return { app: state.app, messages, statusNode };
 }
 
 describe('ia page image handoff script', () => {
-  it('updates model context with the actual JPEG image before sending the reading prompt', async () => {
+  it('sends the original JPEG and reading instructions together in one assistant-only message', async () => {
     const harness = createHarness();
 
     await harness.app.ontoolresult?.(sampleResult);
 
-    expect(harness.events.map((event) => event.type)).toEqual([
-      'updateModelContext',
-      'sendMessage',
-    ]);
-    expect(harness.events[0].params?.content).toEqual([
-      {
-        type: 'text',
-        text: expect.stringContaining('volume-2'),
-      },
-      {
-        type: 'image',
-        data: '/9j/2Q==',
-        mimeType: 'image/jpeg',
-      },
-    ]);
-    expect(harness.events[0].params?.structuredContent).toMatchObject({
-      workflow: 'internet-archive-page-reading',
-      identifier: 'archive-book',
-      doc: 'volume-2',
-      scanLeafNumber: 6,
-      bookReaderPageIndex: 6,
-      mimeType: 'image/jpeg',
-    });
-    expect(harness.events[1].message).toMatchObject({
+    expect(harness.messages).toHaveLength(1);
+    expect(harness.messages[0]).toMatchObject({
       role: 'user',
       content: [
         {
@@ -130,76 +90,81 @@ describe('ia page image handoff script', () => {
           text: expect.stringContaining('رقم الصفحة المطبوع'),
           annotations: { audience: ['assistant'] },
         },
+        {
+          type: 'image',
+          data: '/9j/2Q==',
+          mimeType: 'image/jpeg',
+          annotations: { audience: ['assistant'] },
+        },
       ],
     });
-    expect(harness.statusNode.textContent).toContain('بدء القراءة البصرية');
+    expect(harness.messages[0].content[0].text).toContain('volume-2');
+    expect(harness.messages[0].content[1].data).toBe('/9j/2Q==');
+    expect(harness.statusNode.textContent).toContain('أُرسلت صورة الورقة');
   });
 
-  it('does not stage or send the same scanned page twice in one widget instance', async () => {
+  it('does not send the same scanned page twice in one widget instance', async () => {
     const harness = createHarness();
 
     await harness.app.ontoolresult?.(sampleResult);
     await harness.app.ontoolresult?.(sampleResult);
 
-    expect(harness.events.map((event) => event.type)).toEqual([
-      'updateModelContext',
-      'sendMessage',
-    ]);
-  });
-
-  it('uses a direct assistant-only text-and-image message if the host lacks updateModelContext', async () => {
-    const harness = createHarness(false);
-
-    await harness.app.ontoolresult?.(sampleResult);
-
-    expect(harness.events).toHaveLength(1);
-    expect(harness.events[0].type).toBe('sendMessage');
-    expect(harness.events[0].message?.content).toHaveLength(2);
-    expect(harness.events[0].message?.content[1]).toMatchObject({
-      type: 'image',
-      data: '/9j/2Q==',
-      mimeType: 'image/jpeg',
-      annotations: { audience: ['assistant'] },
-    });
+    expect(harness.messages).toHaveLength(1);
   });
 
   it('does not send an empty or missing image payload', async () => {
-    const harness = createHarness(false);
+    const harness = createHarness();
     await harness.app.ontoolresult?.({
       structuredContent: sampleResult.structuredContent,
       content: [{ type: 'text', text: 'metadata only' }],
     });
 
-    expect(harness.events).toHaveLength(0);
+    expect(harness.messages).toHaveLength(0);
     expect(harness.statusNode.textContent).toContain('لم تصل صورة الورقة');
   });
 
   it('rejects unexpected MIME types and malformed Base64 without sending', async () => {
     const harness = createHarness();
+
     await harness.app.ontoolresult?.({
       structuredContent: sampleResult.structuredContent,
       content: [{ type: 'image', data: '/9j/2Q==', mimeType: 'image/jp2' }],
     });
-
     await harness.app.ontoolresult?.({
       structuredContent: { ...sampleResult.structuredContent, scan_leaf_number: 7 },
       content: [{ type: 'image', data: 'not base64!', mimeType: 'image/jpeg' }],
     });
 
-    expect(harness.events).toHaveLength(0);
+    expect(harness.messages).toHaveLength(0);
     expect(harness.statusNode.textContent).toContain('ترميز صورة الورقة Base64 غير صالح');
   });
 
-  it('does not send a follow-up if the host rejects the model-context update', async () => {
-    const harness = createHarness();
-    harness.app.updateModelContext = async (params) => {
-      harness.events.push({ type: 'updateModelContext', params });
-      throw new Error('unsupported image content');
-    };
+  it('reports a rejected message and allows a later retry', async () => {
+    let rejectNext = true;
+    const harness = createHarness(async () => {
+      if (rejectNext) {
+        rejectNext = false;
+        return { isError: true };
+      }
+      return {};
+    });
+
+    await harness.app.ontoolresult?.(sampleResult);
+    expect(harness.statusNode.textContent).toContain('رفض ChatGPT استلام رسالة القراءة المصورة');
+
+    await harness.app.ontoolresult?.(sampleResult);
+    expect(harness.messages).toHaveLength(2);
+    expect(harness.statusNode.textContent).toContain('أُرسلت صورة الورقة');
+  });
+
+  it('does not mark the page complete while the send promise rejects', async () => {
+    const harness = createHarness(async () => {
+      throw new Error('transport unavailable');
+    });
 
     await harness.app.ontoolresult?.(sampleResult);
 
-    expect(harness.events.map((event) => event.type)).toEqual(['updateModelContext']);
-    expect(harness.statusNode.textContent).toContain('unsupported image content');
+    expect(harness.messages).toHaveLength(1);
+    expect(harness.statusNode.textContent).toContain('transport unavailable');
   });
 });

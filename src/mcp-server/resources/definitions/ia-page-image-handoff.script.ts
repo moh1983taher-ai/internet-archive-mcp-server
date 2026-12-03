@@ -1,14 +1,14 @@
 /**
- * @fileoverview Send Archive JPEG scans into the model context through the MCP Apps bridge.
+ * @fileoverview Deliver Archive JPEG scans to ChatGPT through an assistant-only MCP App message.
  * @module mcp-server/resources/definitions/ia-page-image-handoff.script
  *
- * The tool result carries a standard MCP ImageContent block. The UI places that
- * same block into ui/update-model-context, then sends a text-only follow-up so
- * the host starts a model turn with the image already in context.
+ * ChatGPT Web does not currently support image blocks through ui/update-model-context.
+ * Send the actual JPEG and reading prompt together in one ui/message request instead.
+ * Assistant-only audience annotations keep both blocks out of the user-visible transcript.
  */
 
 export const IA_PAGE_IMAGE_HANDOFF_SCRIPT = String.raw`
-const app = new App({ name: "Internet Archive Page Reader", version: "3.1.0" });
+const app = new App({ name: "Internet Archive Page Reader", version: "3.2.0" });
 const statusNode = document.getElementById("status");
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 let handoffInProgress = false;
@@ -99,23 +99,6 @@ function getHandoffKey(metadata) {
   ].join(":");
 }
 
-async function sendAssistantOnlyPrompt(prompt) {
-  const response = await app.sendMessage({
-    role: "user",
-    content: [
-      {
-        type: "text",
-        text: prompt,
-        annotations: { audience: ["assistant"] },
-      },
-    ],
-  });
-
-  if (response?.isError) {
-    throw new Error("لم يقبل ChatGPT رسالة بدء القراءة.");
-  }
-}
-
 async function handoffImage(result) {
   if (handoffInProgress || result?.isError) return;
 
@@ -134,67 +117,38 @@ async function handoffImage(result) {
   if (completedHandoffs.has(handoffKey)) return;
 
   handoffInProgress = true;
-  statusNode.textContent = "جارٍ التحقق من صورة الورقة وتجهيز سياق القراءة…";
+  statusNode.textContent = "جارٍ التحقق من صورة الورقة وإرسالها للقراءة البصرية…";
 
   try {
     validateImageBlock(imageBlock);
 
-    const prompt = buildReadingPrompt(metadata);
-    const pageContext = [
-      "صورة أصلية لورقة ممسوحة من كتاب في أرشيف الإنترنت؛ اقرأها بصريًا عند تنفيذ التعليمات التالية.",
-      describePage(metadata),
-    ].filter(Boolean).join(String.fromCharCode(10));
+    if (typeof app.sendMessage !== "function") {
+      throw new Error("المضيف لا يتيح إرسال رسالة MCP Apps.");
+    }
 
-    if (typeof app.updateModelContext === "function") {
-      statusNode.textContent = "جارٍ إرفاق الصورة بسياق النموذج…";
-      await app.updateModelContext({
-        content: [
-          { type: "text", text: pageContext },
-          {
-            type: "image",
-            data: imageBlock.data,
-            mimeType: imageBlock.mimeType || "image/jpeg",
-          },
-        ],
-        structuredContent: {
-          workflow: "internet-archive-page-reading",
-          identifier: metadata.identifier || null,
-          doc: metadata.doc || null,
-          scanLeafNumber: metadata.scan_leaf_number ?? null,
-          bookReaderPageIndex: metadata.bookreader_page_index ?? null,
-          mimeType: imageBlock.mimeType || "image/jpeg",
+    const response = await app.sendMessage({
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: buildReadingPrompt(metadata),
+          annotations: { audience: ["assistant"] },
         },
-      });
+        {
+          type: "image",
+          data: imageBlock.data.replace(/\s/g, ""),
+          mimeType: "image/jpeg",
+          annotations: { audience: ["assistant"] },
+        },
+      ],
+    });
 
-      // updateModelContext stages the image without starting a response.
-      // sendMessage then starts the assistant turn using that staged image.
-      await sendAssistantOnlyPrompt(prompt);
-    } else {
-      // Fallback for MCP Apps hosts that expose sendMessage but not updateModelContext.
-      const response = await app.sendMessage({
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: prompt,
-            annotations: { audience: ["assistant"] },
-          },
-          {
-            type: "image",
-            data: imageBlock.data,
-            mimeType: imageBlock.mimeType || "image/jpeg",
-            annotations: { audience: ["assistant"] },
-          },
-        ],
-      });
-
-      if (response?.isError) {
-        throw new Error("لم يقبل المضيف صورة الورقة عبر جسر MCP Apps.");
-      }
+    if (response?.isError) {
+      throw new Error("رفض ChatGPT استلام رسالة القراءة المصورة.");
     }
 
     completedHandoffs.add(handoffKey);
-    statusNode.textContent = "تم إرفاق صورة الورقة بسياق النموذج وبدء القراءة البصرية.";
+    statusNode.textContent = "أُرسلت صورة الورقة إلى النموذج للقراءة البصرية.";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     statusNode.textContent = "تعذّر تسليم صورة الورقة: " + message;
