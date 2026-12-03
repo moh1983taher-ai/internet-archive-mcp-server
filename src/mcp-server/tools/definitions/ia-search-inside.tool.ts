@@ -89,27 +89,13 @@ export const iaSearchInside = tool('ia_search_inside', {
 
   output: z.object({
     identifier: z.string().describe('The Internet Archive item identifier.'),
-    doc: z.string().describe('The BookReader document key used for the search.'),
     query: z.string().describe('The search phrase supplied by the caller.'),
-    book_url: z.string().describe('Link to the Internet Archive book viewer.'),
-    page_count: z.number().optional().describe('Number of OCR pages indexed for this document.'),
-    scandata_status: z
-      .enum(['available', 'missing', 'unavailable'])
-      .describe(
-        'Whether scan metadata was available to map OCR leaves to visible pages and printed page labels.',
-      ),
-    body_length: z.number().optional().describe('Length of the indexed OCR text.'),
-    indexed: z.boolean().optional().describe('Whether the item reports an active full-text index.'),
-    leaf0_missing: z
-      .boolean()
-      .optional()
-      .describe('Whether the first OCR page is missing from the index.'),
+    matches: z
+      .array(insideSearchMatchSchema)
+      .describe('OCR passages linked directly to their exact scanned pages.'),
     truncated: z
       .boolean()
       .describe('True when more matching passages exist than max_matches permits.'),
-    matches: z
-      .array(insideSearchMatchSchema)
-      .describe('OCR passages matching the phrase, with their scanned-page locations.'),
     api_error: z
       .string()
       .optional()
@@ -165,14 +151,7 @@ export const iaSearchInside = tool('ia_search_inside', {
 
     return {
       identifier: item.identifier,
-      doc,
       query: input.query,
-      book_url: `https://archive.org/details/${encodeURIComponent(item.identifier)}`,
-      ...(result.pageCount !== undefined && { page_count: result.pageCount }),
-      ...(result.bodyLength !== undefined && { body_length: result.bodyLength }),
-      ...(result.indexed !== undefined && { indexed: result.indexed }),
-      ...(result.leaf0Missing !== undefined && { leaf0_missing: result.leaf0Missing }),
-      scandata_status: result.scanDataStatus ?? 'missing',
       truncated: result.matches.length > matches.length,
       matches: matches.map((match) => ({
         text: match.text,
@@ -237,6 +216,6 @@ export const iaSearchInside = tool('ia_search_inside', {
     if (result.api_error) {
       lines.push('', `**تنبيه من خدمة الأرشيف:** ${escapeMarkdownInline(result.api_error)}`);
     }
-    return [{ type: 'text', text: lines.join('\\n') }];
+    return [{ type: 'text', text: lines.join('\n') }];
   },
 });
