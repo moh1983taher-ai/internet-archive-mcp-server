@@ -39,18 +39,20 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
     fetchWithTimeout.mockImplementation(async (input: string) => {
       const url = new URL(input);
       if (url.pathname === '/metadata/book_identifier') {
-        return response(JSON.stringify({
-          d1: 'ia800204.us.archive.org',
-          dir: '/27/items/book_identifier',
-          metadata: { title: 'Test book' },
-          files: [
-            { name: 'شرح مختصر القدوري ج 1_djvu.txt', format: 'DjVuTXT' },
-            { name: 'شرح مختصر القدوري ج 2_djvu.txt', format: 'DjVuTXT' },
-            { name: 'تقريب الغريب _djvu.txt', format: 'DjVuTXT' },
-            { name: 'cover.pdf', format: 'Text PDF' },
-            { name: 'شرح مختصر القدوري_scandata.xml', format: 'Scandata' },
-          ],
-        }));
+        return response(
+          JSON.stringify({
+            d1: 'ia800204.us.archive.org',
+            dir: '/27/items/book_identifier',
+            metadata: { title: 'Test book' },
+            files: [
+              { name: 'شرح مختصر القدوري ج 1_djvu.txt', format: 'DjVuTXT' },
+              { name: 'شرح مختصر القدوري ج 2_djvu.txt', format: 'DjVuTXT' },
+              { name: 'تقريب الغريب _djvu.txt', format: 'DjVuTXT' },
+              { name: 'cover.pdf', format: 'Text PDF' },
+              { name: 'شرح مختصر القدوري_scandata.xml', format: 'Scandata' },
+            ],
+          }),
+        );
       }
 
       if (url.pathname === '/fulltext/inside.php') {
@@ -84,11 +86,13 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
       deadline(),
     );
 
-    expect(result.documents).toEqual(expect.arrayContaining([
-      'شرح مختصر القدوري ج 1',
-      'شرح مختصر القدوري ج 2',
-      'تقريب الغريب ',
-    ]));
+    expect(result.documents).toEqual(
+      expect.arrayContaining([
+        'شرح مختصر القدوري ج 1',
+        'شرح مختصر القدوري ج 2',
+        'تقريب الغريب ',
+      ]),
+    );
     expect(result.queryVariants).toEqual(['target phrase', 'target phrase alternate']);
     expect(result.documentsTruncated).toBe(false);
     expect(result.scanDataStatus).toBe('available');
@@ -106,12 +110,16 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
   });
 
   it('fails clearly when the item has no searchable OCR documents', async () => {
-    fetchWithTimeout.mockResolvedValueOnce(response(JSON.stringify({
-      d1: 'ia800204.us.archive.org',
-      dir: '/27/items/no_ocr',
-      metadata: { title: 'No OCR' },
-      files: [{ name: 'cover.pdf', format: 'Text PDF' }],
-    })));
+    fetchWithTimeout.mockResolvedValueOnce(
+      response(
+        JSON.stringify({
+          d1: 'ia800204.us.archive.org',
+          dir: '/27/items/no_ocr',
+          metadata: { title: 'No OCR' },
+          files: [{ name: 'cover.pdf', format: 'Text PDF' }],
+        }),
+      ),
+    );
 
     await expect(
       buildService().searchInsideBook(
