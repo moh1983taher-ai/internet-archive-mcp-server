@@ -1,0 +1,128 @@
+/**
+ * @fileoverview Service tests for searching all OCR documents of one Archive book.
+ * @module tests/services/archive-metadata-search-book.test
+ */
+
+import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
+import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
+import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fetchWithTimeout = vi.fn();
+
+vi.mock('@cyanheads/mcp-ts-core/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@cyanheads/mcp-ts-core/utils')>();
+  return {
+    ...actual,
+    fetchWithTimeout: (...args: Parameters<typeof fetchWithTimeout>) => fetchWithTimeout(...args),
+    withRetry: <T>(fn: (attempt: { signal: AbortSignal }) => Promise<T>): Promise<T> =>
+      fn({ signal: new AbortController().signal }),
+  };
+});
+
+import { ArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
+import { startCallDeadline } from '@/services/call-deadline.js';
+
+const response = (body: string): Response => ({ text: async () => body }) as Response;
+
+const buildService = (): ArchiveMetadataService =>
+  new ArchiveMetadataService({ mcpServerVersion: '0.0.0-test' } as AppConfig, {} as StorageService);
+
+const deadline = () => startCallDeadline(new AbortController().signal);
+
+describe('ArchiveMetadataService.searchInsideBook', () => {
+  beforeEach(() => {
+    fetchWithTimeout.mockReset();
+  });
+
+  it('discovers OCR documents, searches every document and query, deduplicates, and maps printed labels', async () => {
+    fetchWithTimeout.mockImplementation(async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname === '/metadata/book_identifier') {
+        return response(JSON.stringify({
+          d1: 'ia800204.us.archive.org',
+          dir: '/27/items/book_identifier',
+          metadata: { title: 'Test book' },
+          files: [
+            { name: 'شرح مختصر القدوري ج 1_djvu.txt', format: 'DjVuTXT' },
+            { name: 'شرح مختصر القدوري ج 2_djvu.txt', format: 'DjVuTXT' },
+            { name: 'تقريب الغريب _djvu.txt', format: 'DjVuTXT' },
+            { name: 'cover.pdf', format: 'Text PDF' },
+            { name: 'شرح مختصر القدوري_scandata.xml', format: 'Scandata' },
+          ],
+        }));
+      }
+
+      if (url.pathname === '/fulltext/inside.php') {
+        const doc = url.searchParams.get('doc') ?? '';
+        const query = url.searchParams.get('q') ?? '';
+        return response(`iaCallback(${JSON.stringify({
+          matches: [{
+            text: `OCR passage from ${doc} {{{target phrase}}}.`,
+            par: [{ page: doc.includes('ج 1') ? 2 : 3, boxes: [] }],
+          }],
+        })});`);
+      }
+
+      if (url.pathname.endsWith('_scandata.xml')) {
+        return response(`<book><pageData>
+          <page leafNum="2"><pageNumber>17</pageNumber></page>
+          <page leafNum="3"><pageNumber>29</pageNumber></page>
+        </pageData></book>`);
+      }
+
+      throw new Error(`Unexpected request: ${input}`);
+    });
+
+    const result = await buildService().searchInsideBook(
+      'book_identifier',
+      ['target phrase', 'target phrase alternate'],
+      20,
+      20,
+      createMockContext(),
+      deadline(),
+    );
+
+    expect(result.documents).toEqual([
+      'شرح مختصر القدوري ج 1',
+      'شرح مختصر القدوري ج 2',
+      'تقريب الغريب ',
+    ]);
+    expect(result.queryVariants).toEqual(['target phrase', 'target phrase alternate']);
+    expect(result.documentsTruncated).toBe(false);
+    expect(result.scanDataStatus).toBe('available');
+    expect(result.truncated).toBe(false);
+    expect(result.failures).toEqual([]);
+    expect(result.matches).toHaveLength(6);
+    expect(result.matches[0]).toMatchObject({
+      doc: 'شرح مختصر القدوري ج 1',
+      query: 'target phrase',
+      pages: [{ page: 2, bookReaderIndex: 2, printedPageNumber: '17' }],
+    });
+    expect(result.matches.some((match) => match.doc === 'تقريب الغريب ')).toBe(true);
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(1 + 6 + 1);
+  });
+
+  it('fails clearly when the item has no searchable OCR documents', async () => {
+    fetchWithTimeout.mockResolvedValueOnce(response(JSON.stringify({
+      d1: 'ia800204.us.archive.org',
+      dir: '/27/items/no_ocr',
+      metadata: { title: 'No OCR' },
+      files: [{ name: 'cover.pdf', format: 'Text PDF' }],
+    })));
+
+    await expect(
+      buildService().searchInsideBook(
+        'no_ocr',
+        ['phrase'],
+        20,
+        20,
+        createMockContext(),
+        deadline(),
+      ),
+    ).rejects.toMatchObject({
+      data: { reason: 'no_ocr_document' },
+    });
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
+  });
+});
