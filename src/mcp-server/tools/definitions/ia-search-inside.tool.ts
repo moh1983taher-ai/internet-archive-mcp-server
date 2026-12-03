@@ -22,10 +22,6 @@ const insideSearchPageSchema = z
     scan_leaf_number: z
       .number()
       .describe('Internal scan leaf number; it is not the printed page number.'),
-    bookreader_page_index: z
-      .number()
-      .optional()
-      .describe('Zero-based visible BookReader page index.'),
     printed_page_number: z
       .string()
       .optional()
@@ -157,9 +153,6 @@ export const iaSearchInside = tool('ia_search_inside', {
         text: match.text,
         pages: match.pages.map((page) => ({
           scan_leaf_number: page.page,
-          ...(page.bookReaderIndex !== undefined && {
-            bookreader_page_index: page.bookReaderIndex,
-          }),
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
           }),
