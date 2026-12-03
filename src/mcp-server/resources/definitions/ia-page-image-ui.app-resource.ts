@@ -38,3 +38,18 @@ const APP_HTML = `<!DOCTYPE html>
   </script>
 </body>
 </html>`;
+
+export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, {
+  name: 'ia-page-image-ui',
+  title: 'Automatic Internet Archive Page Reading',
+  description:
+    'Uploads the original JPEG using ChatGPT uploadFile, attaches its file ID to the next model turn with widgetState.imageIds, and starts the visual-reading request with sendFollowUpMessage. Does not render a page preview.',
+  params: ParamsSchema,
+  cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
+  _meta: {
+    ui: {
+      csp: { resourceDomains: ['https://unpkg.com'] },
+    },
+  },
+  handler: () => APP_HTML,
+});
