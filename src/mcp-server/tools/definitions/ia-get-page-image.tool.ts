@@ -179,19 +179,19 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
     {
       type: 'text',
       text: [
-        "**Book:** " + escapeMarkdownInline(result.identifier),
-        "**Document:** " + escapeMarkdownInline(result.doc),
-        "**Scan leaf:** " + result.scan_leaf_number,
+        `**Book:** ${escapeMarkdownInline(result.identifier)}`,
+        `**Document:** ${escapeMarkdownInline(result.doc)}`,
+        `**Scan leaf:** ${result.scan_leaf_number}`,
         result.bookreader_page_index !== undefined
-          ? "**BookReader page index:** " + result.bookreader_page_index
+          ? `**BookReader page index:** ${result.bookreader_page_index}`
           : undefined,
-        "**Image source:** " + result.image_source,
-        "**MIME type:** " + result.mime_type,
-        "**Image size:** " + result.size_bytes.toLocaleString() + " bytes",
+        `**Image source:** ${result.image_source}`,
+        `**MIME type:** ${result.mime_type}`,
+        `**Image size:** ${result.size_bytes.toLocaleString()} bytes`,
         result.image_width !== undefined && result.image_height !== undefined
-          ? "**Image dimensions:** " + result.image_width + " × " + result.image_height
+          ? `**Image dimensions:** ${result.image_width} × ${result.image_height}`
           : undefined,
-        "**Image URL:** " + result.image_url,
+        `**Image URL:** ${result.image_url}`,
         'The linked ChatGPT UI uploads the JPEG and attaches its file ID to the next model turn with widgetState.imageIds.',
       ]
         .filter((line): line is string => line !== undefined)
