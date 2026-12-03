@@ -54,13 +54,14 @@ beforeEach(() => {
 describe('tool annotations', () => {
   const tools = Object.values(toolDefinitions);
 
-  it('covers all seven ia_* tools', () => {
+  it('covers all eight ia_* tools', () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       'ia_find_snapshots',
       'ia_get_item',
       'ia_get_page_image',
       'ia_get_snapshot',
       'ia_get_text',
+      'ia_search_book',
       'ia_search_inside',
       'ia_search_items',
     ]);
