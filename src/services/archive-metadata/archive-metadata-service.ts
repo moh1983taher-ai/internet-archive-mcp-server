@@ -291,7 +291,7 @@ export class ArchiveMetadataService {
         const file = entry as Record<string, unknown>;
         const name = typeof file.name === 'string' ? file.name : '';
         const format = typeof file.format === 'string' ? file.format.toLowerCase() : '';
-        return /(?:^|_)scandata\\.xml$/i.test(name) || format === 'scandata';
+        return /(?:^|_)scandata\.xml$/i.test(name) || format === 'scandata';
       });
       const scanDataName =
         typeof scanDataFile === 'object' &&
@@ -305,7 +305,7 @@ export class ArchiveMetadataService {
         const file = entry as Record<string, unknown>;
         if (file.private === 'true' || typeof file.name !== 'string') continue;
         const name = file.name;
-        const match = /^(.*)_(?:djvu\\.txt|abbyy\\.gz)$/i.exec(name);
+        const match = /^(.*)_(?:djvu\.txt|abbyy\.gz)$/i.exec(name);
         if (match?.[1]) documentNames.add(match[1]);
       }
 
@@ -424,7 +424,7 @@ export class ArchiveMetadataService {
           signal: ctx.signal,
         });
         const xml = await response.text();
-        if (isHtmlPage(xml) || !/<pageData\\b/i.test(xml)) {
+        if (isHtmlPage(xml) || !/<pageData\b/i.test(xml)) {
           ctx.log.warning('Scandata file was not readable XML', {
             identifier,
             scanDataFile: routing.scanDataName,
@@ -459,7 +459,7 @@ export class ArchiveMetadataService {
         const dedupeKey = [
           entry.doc,
           match.pages.map((page) => page.page).join(','),
-          match.text.replace(/\\s+/g, ' ').trim(),
+          match.text.replace(/\s+/g, ' ').trim(),
         ].join('|');
         if (seen.has(dedupeKey)) continue;
         seen.add(dedupeKey);
