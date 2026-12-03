@@ -25,11 +25,9 @@ function parseMetadata(result) {
   if (result?.structuredContent && typeof result.structuredContent === "object") {
     return result.structuredContent;
   }
-
   const firstText = Array.isArray(result?.content)
     ? result.content.find((part) => part?.type === "text")?.text
     : undefined;
-
   if (typeof firstText === "string") {
     try {
       return JSON.parse(firstText);
@@ -37,7 +35,6 @@ function parseMetadata(result) {
       return {};
     }
   }
-
   return {};
 }
 
@@ -71,7 +68,7 @@ function createJpegFile(imageBlock) {
     throw new Error("نوع الصورة غير متوقع؛ المطلوب JPEG.");
   }
 
-  const compactBase64 = imageBlock.data.replace(/\\s/g, "");
+  const compactBase64 = imageBlock.data.replace(/\s/g, "");
   const padding = compactBase64.endsWith("==") ? 2 : compactBase64.endsWith("=") ? 1 : 0;
   const estimatedBytes = Math.floor((compactBase64.length * 3) / 4) - padding;
   if (estimatedBytes <= 0 || estimatedBytes > MAX_IMAGE_BYTES) {
@@ -111,7 +108,6 @@ async function sendAssistantOnlyPrompt(prompt) {
       },
     ],
   });
-
   if (response?.isError) {
     throw new Error("لم يقبل ChatGPT رسالة بدء القراءة.");
   }
@@ -124,7 +120,6 @@ async function handoffImage(result) {
   const imageBlock = content.find(
     (part) => part?.type === "image" && typeof part.data === "string",
   );
-
   if (!imageBlock) {
     statusNode.textContent = "لم تصل صورة الورقة من خادم الأرشيف.";
     return;
@@ -146,17 +141,14 @@ async function handoffImage(result) {
 
     if (supportsChatGPTFileHandoff) {
       let fileId = uploadedFilesByKey.get(handoffKey);
-
       if (!fileId) {
         const jpegFile = createJpegFile(imageBlock);
         statusNode.textContent = "جارٍ رفع صورة الورقة إلى ChatGPT…";
         const uploadResult = await openai.uploadFile(jpegFile);
         fileId = uploadResult?.fileId;
-
         if (typeof fileId !== "string" || fileId.length === 0) {
           throw new Error("لم يُرجع ChatGPT معرّفًا صالحًا للملف.");
         }
-
         uploadedFilesByKey.set(handoffKey, fileId);
       }
 
@@ -191,7 +183,6 @@ async function handoffImage(result) {
           },
         ],
       });
-
       if (response?.isError) {
         throw new Error("لم يقبل المضيف صورة الورقة عبر جسر MCP Apps.");
       }
