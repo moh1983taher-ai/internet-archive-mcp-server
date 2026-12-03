@@ -14,16 +14,12 @@ const pageSchema = z
   .object({
     scan_leaf_number: z
       .number()
-      .describe('Internal zero-based scan leaf number; it is not a printed page number.'),
-    bookreader_page_index: z
-      .number()
-      .optional()
-      .describe('Zero-based BookReader page index for the direct page link.'),
+      .describe('Internal scan leaf number; it is not a printed page number.'),
     printed_page_number: z
       .string()
       .optional()
       .describe(
-        'Page label recorded in scandata.xml. It is provisional metadata and must be checked against the page image.',
+        'Page label recorded in scandata.xml; provisional metadata that must be checked against the page image.',
       ),
     page_url: z
       .string()
@@ -34,23 +30,15 @@ const pageSchema = z
 
 const matchSchema = z
   .object({
-    doc: z.string().describe('Internal OCR document key; not needed to cite the page.'),
-    query: z.string().describe('Search phrase that produced this match.'),
     text: z.string().describe('Matching text returned by the Archive OCR index.'),
     pages: z.array(pageSchema).describe('Exact scanned pages containing the matching text.'),
   })
-  .describe('A matching OCR passage with direct references to its pages.');
-
-const failureSchema = z.object({
-  doc: z.string(),
-  query: z.string(),
-  message: z.string(),
-});
+  .describe('A matching OCR passage linked to its page or pages.');
 
 export const iaSearchBook = tool('ia_search_book', {
   title: 'Search All Volumes of an Internet Archive Book',
   description:
-    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Searches the discovered volumes in parallel, optionally tries alternate phrases, deduplicates passages, and maps each matching scan leaf to its direct BookReader page URL and the page label recorded in scandata.xml when available. Use this as the primary search tool for multi-volume books. Return each OCR passage together with its exact page link; do not call the scanned-image retrieval tool in routine searches. A scandata page label is provisional metadata, not a visually verified printed page number, so tell the user it must be checked against the page itself. If no printed label is available, report that honestly and link to the exact scan page; never substitute the scan-leaf number as the printed page.',
+    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Searches the discovered volumes in parallel, optionally tries alternate phrases, deduplicates passages, and maps each matching scan leaf to its direct BookReader page URL and the page label recorded in scandata.xml when available. Use this as the primary search tool for multi-volume books. Return each OCR passage together with its exact page link; do not call scanned-image retrieval or visual-reading tools in routine searches. A scandata page label is provisional metadata, not a visually verified printed page number, so tell the user it must be checked against the linked page. If no printed label is available, report that honestly and link to the exact scan page; never substitute the scan-leaf number as the printed page.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -84,21 +72,19 @@ export const iaSearchBook = tool('ia_search_book', {
       .int()
       .min(1)
       .max(50)
-      .default(20)
-      .describe('Maximum distinct matching passages returned across all documents and queries.'),
+      .default(10)
+      .describe('Maximum matching passages returned (default 10).'),
   }),
 
   output: z.object({
     identifier: z.string().describe('The Internet Archive item identifier.'),
-    query_variants: z.array(z.string()).describe('Search phrases used.'),
-    documents: z.array(z.string()).describe('OCR documents searched; internal routing details.'),
-    documents_truncated: z.boolean().describe('Whether some OCR documents were not searched.'),
-    matches: z.array(matchSchema).describe('OCR matches linked to their exact scanned pages.'),
-    truncated: z.boolean().describe('Whether additional matches were omitted.'),
-    failures: z.array(failureSchema).describe('OCR document searches that failed.'),
-    scandata_status: z
-      .enum(['available', 'missing', 'unavailable'])
-      .describe('Availability of Archive scan metadata used to resolve page numbers and links.'),
+    matches: z.array(matchSchema).describe('OCR passages linked directly to their exact pages.'),
+    search_incomplete: z
+      .boolean()
+      .describe('Whether one or more OCR documents were not searched successfully.'),
+    additional_matches: z
+      .boolean()
+      .describe('Whether additional matching passages were omitted by the result limit.'),
   }),
 
   errors: [
@@ -151,34 +137,23 @@ export const iaSearchBook = tool('ia_search_book', {
 
     return {
       identifier: item.identifier,
-      query_variants: result.queryVariants,
-      documents: result.documents,
-      documents_truncated: result.documentsTruncated,
       matches: result.matches.map((match) => ({
-        doc: match.doc,
-        query: match.query,
         text: match.text,
         pages: match.pages.map((page) => ({
           scan_leaf_number: page.page,
-          ...(page.bookReaderIndex !== undefined && {
-            bookreader_page_index: page.bookReaderIndex,
-          }),
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
           }),
           ...(page.pageUrl !== undefined && { page_url: page.pageUrl }),
         })),
       })),
-      truncated: result.truncated,
-      failures: result.failures,
-      scandata_status: result.scanDataStatus,
+      search_incomplete: result.documentsTruncated || result.failures.length > 0,
+      additional_matches: result.truncated,
     };
   },
 
   format: (result) => {
-    const lines = [
-      `**الكتاب:** [${escapeMarkdownInline(result.identifier)}](https://archive.org/details/${encodeURIComponent(result.identifier)})`,
-    ];
+    const lines: string[] = [];
     let pageReferences = 0;
 
     for (const match of result.matches) {
@@ -198,7 +173,7 @@ export const iaSearchBook = tool('ia_search_book', {
             page.page_url
               ? `**رقم الصفحة وفق بيانات الأرشيف:** [${label}](${page.page_url})`
               : `**رقم الصفحة وفق بيانات الأرشيف:** ${label}`,
-            '_تنبيه: هذا الرقم من scandata.xml ولم يُتحقق منه بصريًا؛ يرجى التأكد من مطابقته للرقم المطبوع في الصفحة._',
+            '_تنبيه: هذا الرقم مأخوذ من scandata.xml ولم يُتحقق منه بصريًا؛ يرجى التأكد من مطابقته للرقم المطبوع في الصفحة._',
           );
         } else {
           lines.push(
@@ -214,22 +189,20 @@ export const iaSearchBook = tool('ia_search_book', {
 
     if (result.matches.length === 0) {
       lines.push(
-        '',
         'لم يعثر فهرس OCR على مقطع مطابق. ولا يثبت ذلك خلو الكتاب من العبارة؛ فقد تؤثر أخطاء التعرف الضوئي أو نقص الفهرسة.',
       );
     }
 
-    if (result.documents_truncated || result.truncated || result.failures.length > 0) {
-      lines.push(
-        '',
-        `تنبيه: لم يكتمل البحث في جميع مواضع OCR؛ الملفات غير المكتملة: ${result.failures.length}، وهل اقتُصر البحث على بعض الملفات: ${result.documents_truncated ? 'نعم' : 'لا'}، وهل توجد نتائج إضافية: ${result.truncated ? 'نعم' : 'لا'}.`,
-      );
+    if (result.search_incomplete) {
+      lines.push('', 'تنبيه: لم يكتمل البحث في جميع ملفات OCR المتاحة.');
+    }
+    if (result.additional_matches) {
+      lines.push('', 'تنبيه: توجد نتائج مطابقة أخرى لم تُعرض بسبب حد النتائج.');
+    }
+    if (pageReferences === 0 && result.matches.length > 0) {
+      lines.push('', 'لم يُرجع الأرشيف رابطًا مباشرًا للصفحة المطابقة.');
     }
 
-    if (pageReferences === 0 && result.scandata_status !== 'available') {
-      lines.push('', 'بيانات ربط الأوراق بصفحات BookReader غير متاحة في هذه النسخة.');
-    }
-
-    return [{ type: 'text', text: lines.join('\n') }];
+    return [{ type: 'text', text: lines.join('\\n') }];
   },
 });
