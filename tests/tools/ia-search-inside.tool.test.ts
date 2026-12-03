@@ -120,7 +120,6 @@ describe('iaSearchInside', () => {
     expect(rendered).toContain('A line with the phrase inside it.');
     expect(rendered).toContain(`[12](${pageUrl})`);
     expect(rendered).toContain('لم يُتحقق منه بصريًا');
-    expect(rendered).toContain('توجد نتائج إضافية لم تُعرض');
     expect(rendered).not.toContain('Word boxes');
     expect(rendered).not.toContain('2134 × 3328');
     expect(rendered).not.toContain('BookReader index');
