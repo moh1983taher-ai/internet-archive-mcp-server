@@ -36,6 +36,7 @@ await createApp({
     iaSearchItems,
     iaGetItem,
     iaGetText,
+    iaSearchBook,
     iaSearchInside,
     iaGetPageImage,
   ],
