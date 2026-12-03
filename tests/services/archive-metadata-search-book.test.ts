@@ -87,11 +87,7 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
     );
 
     expect(result.documents).toEqual(
-      expect.arrayContaining([
-        'شرح مختصر القدوري ج 1',
-        'شرح مختصر القدوري ج 2',
-        'تقريب الغريب ',
-      ]),
+      expect.arrayContaining(['شرح مختصر القدوري ج 1', 'شرح مختصر القدوري ج 2', 'تقريب الغريب ']),
     );
     expect(result.queryVariants).toEqual(['target phrase', 'target phrase alternate']);
     expect(result.documentsTruncated).toBe(false);
