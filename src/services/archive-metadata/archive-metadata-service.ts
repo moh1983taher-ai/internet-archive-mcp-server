@@ -414,7 +414,7 @@ export class ArchiveMetadataService {
     let scanDataStatus: 'available' | 'missing' | 'unavailable' = routing.scanDataName
       ? 'unavailable'
       : 'missing';
-    let pageMap: Map<number, ReturnType<typeof parseScanDataPageMap> extends Map<number, infer V> ? V : never> | undefined;
+    let pageMap: ReturnType<typeof parseScanDataPageMap> | undefined;
 
     if (routing.scanDataName && hasMatches) {
       const scanDataUrl = `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/${encodeURIComponent(routing.scanDataName)}`;
