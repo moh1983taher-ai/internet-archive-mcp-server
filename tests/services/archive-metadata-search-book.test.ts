@@ -57,12 +57,16 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
 
       if (url.pathname === '/fulltext/inside.php') {
         const doc = url.searchParams.get('doc') ?? '';
-        return response(`iaCallback(${JSON.stringify({
-          matches: [{
-            text: `OCR passage from ${doc} {{{target phrase}}}.`,
-            par: [{ page: doc.includes('ج 1') ? 2 : 3, boxes: [] }],
-          }],
-        })});`);
+        return response(
+          `iaCallback(${JSON.stringify({
+            matches: [
+              {
+                text: `OCR passage from ${doc} {{{target phrase}}}.`,
+                par: [{ page: doc.includes('ج 1') ? 2 : 3, boxes: [] }],
+              },
+            ],
+          })});`,
+        );
       }
 
       if (url.pathname.endsWith('_scandata.xml')) {
