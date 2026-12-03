@@ -196,10 +196,7 @@ export const iaSearchInside = tool('ia_search_inside', {
         'لم يعثر فهرس OCR على العبارة. ولا يثبت ذلك خلو الكتاب منها؛ فقد تؤثر أخطاء OCR أو نقص الفهرسة.',
       );
     }
-    lines.push(
-      '',
-      `**هل توجد نتائج إضافية؟** ${result.truncated}.`,
-    );
+    lines.push('', `**هل توجد نتائج إضافية؟** ${result.truncated}.`);
     if (result.api_error) {
       lines.push('', `**تنبيه من خدمة الأرشيف:** ${escapeMarkdownInline(result.api_error)}`);
     }
