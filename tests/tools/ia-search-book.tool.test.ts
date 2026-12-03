@@ -24,20 +24,24 @@ const sampleResponse = {
   documents: ['volume 1', 'volume 2'],
   documentsTruncated: false,
   queryVariants: ['target phrase', 'alternate phrase'],
-  matches: [{
-    doc: 'volume 2',
-    query: 'target phrase',
-    text: 'A passage with {{{target phrase}}}.',
-    pages: [{
-      page: 159,
-      bookReaderIndex: 159,
-      printedPageNumber: '160',
-      pageUrl: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
-      pageWidth: 1389,
-      pageHeight: 1963,
-      boxes: [],
-    }],
-  }],
+  matches: [
+    {
+      doc: 'volume 2',
+      query: 'target phrase',
+      text: 'A passage with {{{target phrase}}}.',
+      pages: [
+        {
+          page: 159,
+          bookReaderIndex: 159,
+          printedPageNumber: '160',
+          pageUrl: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
+          pageWidth: 1389,
+          pageHeight: 1963,
+          boxes: [],
+        },
+      ],
+    },
+  ],
   truncated: false,
   failures: [],
   scanDataStatus: 'available',
@@ -74,22 +78,26 @@ describe('iaSearchBook', () => {
   });
 
   it('renders concise match passages and page links without scan-box diagnostics', () => {
-    const rendered = iaSearchBook.format!( {
+    const rendered = iaSearchBook.format!({
       identifier: 'book_identifier',
       query_variants: ['target phrase'],
       documents: ['volume 2'],
       documents_truncated: false,
-      matches: [{
-        doc: 'volume 2',
-        query: 'target phrase',
-        text: 'A passage with target phrase.',
-        pages: [{
-          scan_leaf_number: 159,
-          bookreader_page_index: 159,
-          printed_page_number: '160',
-          page_url: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
-        }],
-      }],
+      matches: [
+        {
+          doc: 'volume 2',
+          query: 'target phrase',
+          text: 'A passage with target phrase.',
+          pages: [
+            {
+              scan_leaf_number: 159,
+              bookreader_page_index: 159,
+              printed_page_number: '160',
+              page_url: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
+            },
+          ],
+        },
+      ],
       truncated: false,
       failures: [],
       scandata_status: 'available',
