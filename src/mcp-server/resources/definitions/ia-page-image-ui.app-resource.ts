@@ -1,5 +1,5 @@
 /**
- * @fileoverview Automatic direct image handoff to ChatGPT vision.
+ * @fileoverview Automatic upload of Archive page images into ChatGPT vision context.
  * @module mcp-server/resources/definitions/ia-page-image-ui.app-resource
  */
 
@@ -10,9 +10,9 @@ import { IA_PAGE_IMAGE_HANDOFF_SCRIPT } from './ia-page-image-handoff.script.js'
 
 const ParamsSchema = z
   .object({})
-  .describe('No parameters. Returns the automatic page-image handoff UI.');
+  .describe('No parameters. Returns the automatic page-image upload and reading UI.');
 
-const APP_HTML = `<!DOCTYPE html>
+const APP_HTML = \`<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
@@ -30,20 +30,20 @@ const APP_HTML = `<!DOCTYPE html>
   </style>
 </head>
 <body>
-  <div id="status" role="status" aria-live="polite">جارٍ تسليم صورة الورقة للقراءة البصرية…</div>
+  <div id="status" role="status" aria-live="polite">جارٍ رفع صورة الورقة وإرفاقها بسياق القراءة…</div>
 
   <script type="module">
     import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2/app-with-deps";
-    ${IA_PAGE_IMAGE_HANDOFF_SCRIPT}
+    \${IA_PAGE_IMAGE_HANDOFF_SCRIPT}
   </script>
 </body>
-</html>`;
+</html>\`;
 
 export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, {
   name: 'ia-page-image-ui',
   title: 'Automatic Internet Archive Page Reading',
   description:
-    'Automatically sends the original JPEG and visual-reading instructions together through one assistant-only MCP Apps message. The image is not rendered as a page preview; the assistant returns text results only.',
+    'Uploads the original JPEG using ChatGPT uploadFile, attaches its file ID to the next model turn with widgetState.imageIds, and starts the visual-reading request with sendFollowUpMessage. Does not render a page preview.',
   params: ParamsSchema,
   cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
   _meta: {
