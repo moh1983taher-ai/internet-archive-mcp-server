@@ -72,7 +72,6 @@ describe('iaSearchInside', () => {
     expect(result.truncated).toBe(true);
     expect(result.matches[0].pages[0]).toEqual({
       scan_leaf_number: 14,
-      bookreader_page_index: 13,
       printed_page_number: '12',
       page_url: pageUrl,
     });
