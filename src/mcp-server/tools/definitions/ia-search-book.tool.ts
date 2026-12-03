@@ -76,11 +76,11 @@ export const iaSearchBook = tool('ia_search_book', {
   output: z.object({
     matches: z.array(matchSchema).describe('OCR passages linked directly to their exact pages.'),
     search_incomplete: z
-      .boolean()
-      .describe('Whether one or more OCR documents were not searched successfully.'),
+      .enum(['نعم', 'لا'])
+      .describe('نعم when one or more OCR documents were not searched successfully; otherwise لا.'),
     truncated: z
-      .boolean()
-      .describe('Whether additional matching passages were omitted by the result limit.'),
+      .enum(['نعم', 'لا'])
+      .describe('نعم when additional matching passages were omitted; otherwise لا.'),
   }),
 
   errors: [
@@ -141,8 +141,9 @@ export const iaSearchBook = tool('ia_search_book', {
           ...(page.pageUrl !== undefined && { page_url: page.pageUrl }),
         })),
       })),
-      search_incomplete: result.documentsTruncated || result.failures.length > 0,
-      truncated: result.truncated,
+      search_incomplete:
+        result.documentsTruncated || result.failures.length > 0 ? 'نعم' : 'لا',
+      truncated: result.truncated ? 'نعم' : 'لا',
     };
   },
 
@@ -186,7 +187,7 @@ export const iaSearchBook = tool('ia_search_book', {
 
     lines.push(
       '',
-      `**حالة البحث:** ${result.search_incomplete ? 'غير مكتمل في بعض ملفات OCR' : 'اكتمل'}؛ **نتائج إضافية:** ${result.truncated ? 'نعم' : 'لا'}.`,
+      `**هل البحث غير مكتمل؟** ${result.search_incomplete}؛ **هل توجد نتائج إضافية؟** ${result.truncated}.`,
     );
 
     return [{ type: 'text', text: lines.join('\n') }];
