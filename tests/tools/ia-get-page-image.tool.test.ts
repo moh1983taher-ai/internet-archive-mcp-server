@@ -85,12 +85,12 @@ describe('iaGetPageImage', () => {
     expect(result.structuredContent).not.toHaveProperty('base64');
   });
 
-  it('describes automatic direct image handoff and text-only results', () => {
+  it('describes the ChatGPT file upload and model-visible image handoff', () => {
     expect(iaGetPageImage.description).toContain(
-      'automatically sends the original image and reading instruction',
+      'uploads the JPEG through ChatGPT’s file bridge',
     );
-    expect(iaGetPageImage.description).toContain('hidden from the user');
-    expect(iaGetPageImage.description).toContain('returns only the corrected text');
+    expect(iaGetPageImage.description).toContain('model-visible imageIds state');
+    expect(iaGetPageImage.description).toContain('assistant-only reading turn');
   });
 
   it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
