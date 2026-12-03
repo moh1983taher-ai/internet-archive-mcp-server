@@ -49,8 +49,8 @@ export interface InsideBookSearchMatch extends InsideSearchMatch {
 /** A document/query pair that could not be searched; other successful results remain usable. */
 export interface InsideBookSearchFailure {
   doc: string;
-  query: string;
   message: string;
+  query: string;
 }
 
 /** Consolidated results from a bounded, multi-document book search. */
