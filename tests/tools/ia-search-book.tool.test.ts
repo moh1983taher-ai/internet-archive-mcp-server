@@ -97,7 +97,6 @@ describe('iaSearchBook', () => {
         },
       ],
       search_incomplete: false,
-      search_incomplete: false,
       truncated: false,
     })
       .map((block) => block.text ?? '')
@@ -113,7 +112,6 @@ describe('iaSearchBook', () => {
 
   it('does not confuse a scan leaf with a missing printed page number', () => {
     const rendered = iaSearchBook.format!({
-      identifier: 'book_identifier',
       matches: [
         {
           text: 'A passage without a page label.',
@@ -137,7 +135,7 @@ describe('iaSearchBook', () => {
       identifier: 'book_identifier',
       matches: [],
       search_incomplete: true,
-      additional_matches: false,
+      truncated: false,
     })
       .map((block) => block.text ?? '')
       .join('\n');
