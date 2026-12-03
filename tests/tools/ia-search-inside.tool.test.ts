@@ -69,7 +69,7 @@ describe('iaSearchInside', () => {
       expect.objectContaining({ budgetSeconds: 55 }),
     );
     expect(result.matches).toHaveLength(1);
-    expect(result.truncated).toBe(true);
+    expect(result.truncated).toBe('نعم');
     expect(result.matches[0].pages[0]).toEqual({
       printed_page_number: '12',
       page_url: pageUrl,
