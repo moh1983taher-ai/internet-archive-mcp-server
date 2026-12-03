@@ -20,6 +20,7 @@ beforeEach(() => {
   (getArchiveMetadataService as ReturnType<typeof vi.fn>).mockReturnValue(mockService);
 });
 
+const pageUrl = 'https://archive.org/details/book_identifier/page/n159/mode/1up';
 const sampleResponse = {
   documents: ['volume 1', 'volume 2'],
   documentsTruncated: false,
@@ -34,7 +35,7 @@ const sampleResponse = {
           page: 159,
           bookReaderIndex: 159,
           printedPageNumber: '160',
-          pageUrl: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
+          pageUrl,
           pageWidth: 1389,
           pageHeight: 1963,
           boxes: [],
@@ -48,7 +49,7 @@ const sampleResponse = {
 };
 
 describe('iaSearchBook', () => {
-  it('searches the book with primary and alternate phrases and returns printed page metadata', async () => {
+  it('searches the book with the primary phrase and returns only passage-level page references', async () => {
     mockService.searchInsideBook.mockResolvedValue(sampleResponse);
     const input = iaSearchBook.input.parse({
       identifier: 'book_identifier',
@@ -61,59 +62,87 @@ describe('iaSearchBook', () => {
       'book_identifier',
       ['target phrase', 'alternate phrase'],
       20,
-      20,
+      10,
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
     );
-    expect(result.matches[0]).toMatchObject({
-      doc: 'volume 2',
-      query: 'target phrase',
-      pages: [
-        {
-          scan_leaf_number: 159,
-          bookreader_page_index: 159,
-          printed_page_number: '160',
-          page_url: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
-        },
-      ],
-    });
-  });
-
-  it('renders concise match passages and page links without scan-box diagnostics', () => {
-    const rendered = iaSearchBook.format!({
-      identifier: 'book_identifier',
-      query_variants: ['target phrase'],
-      documents: ['volume 2'],
-      documents_truncated: false,
+    expect(result).toEqual({
       matches: [
         {
-          doc: 'volume 2',
-          query: 'target phrase',
-          text: 'A passage with target phrase.',
+          text: 'A passage with {{{target phrase}}}.',
           pages: [
             {
-              scan_leaf_number: 159,
-              bookreader_page_index: 159,
               printed_page_number: '160',
-              page_url: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
+              page_url: pageUrl,
             },
           ],
         },
       ],
-      truncated: false,
-      failures: [],
-      scandata_status: 'available',
-    })
-      .map((block) => block.text ?? '')
-      .join('\\n');
-
-    expect(rendered).toContain('A passage with target phrase.');
-    expect(rendered).toContain('printed label 160');
-    expect(rendered).toContain('https://archive.org/details/book_identifier/page/n159/mode/1up');
-    expect(rendered).not.toContain('Word boxes');
+      search_incomplete: 'لا',
+      truncated: 'لا',
+    });
   });
 
-  it('passes the successful response through the complete MCP tool contract', async () => {
+  it('pairs each OCR passage with a direct link to its exact page and warns that the page label is unverified', () => {
+    const rendered = iaSearchBook.format!({
+      matches: [
+        {
+          text: 'A passage with target phrase.',
+          pages: [
+            {
+              printed_page_number: '160',
+              page_url: pageUrl,
+            },
+          ],
+        },
+      ],
+      search_incomplete: 'لا',
+      truncated: 'لا',
+    })
+      .map((block) => block.text ?? '')
+      .join('\n');
+
+    expect(rendered).toContain('A passage with target phrase.');
+    expect(rendered).toContain(`[160](${pageUrl})`);
+    expect(rendered).toContain('لم يُتحقق منه بصريًا');
+    expect(rendered).not.toContain('volume 2');
+    expect(rendered).not.toContain('BookReader index');
+    expect(rendered).not.toContain('Dimensions');
+  });
+
+  it('does not confuse a scan leaf with a missing printed page number', () => {
+    const rendered = iaSearchBook.format!({
+      matches: [
+        {
+          text: 'A passage without a page label.',
+          pages: [{ page_url: pageUrl }],
+        },
+      ],
+      search_incomplete: 'لا',
+      truncated: 'لا',
+    })
+      .map((block) => block.text ?? '')
+      .join('\n');
+
+    expect(rendered).toContain('رقم الصفحة المطبوع:** غير متوفر');
+    expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
+    expect(rendered).not.toContain('رقم الصفحة المطبوع:** 6');
+  });
+
+  it('reports incomplete OCR coverage without exposing volume diagnostics', () => {
+    const rendered = iaSearchBook.format!({
+      matches: [],
+      search_incomplete: 'نعم',
+      truncated: 'لا',
+    })
+      .map((block) => block.text ?? '')
+      .join('\n');
+
+    expect(rendered).toContain('هل البحث غير مكتمل؟** نعم');
+    expect(rendered).toContain('هل توجد نتائج إضافية؟** لا');
+  });
+
+  it('passes the compact response through the complete MCP tool contract', async () => {
     mockService.searchInsideBook.mockResolvedValue(sampleResponse);
     const result = await runToolContract(iaSearchBook, {
       identifier: 'book_identifier',
@@ -124,8 +153,9 @@ describe('iaSearchBook', () => {
     const text = result.content
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
-      .join('\\n');
-    expect(text).toContain('volume 2');
-    expect(text).toContain('printed label 160');
+      .join('\n');
+    expect(text).toContain(`[160](${pageUrl})`);
+    expect(text).toContain('لم يُتحقق منه بصريًا');
+    expect(text).not.toContain('volume 2');
   });
 });
