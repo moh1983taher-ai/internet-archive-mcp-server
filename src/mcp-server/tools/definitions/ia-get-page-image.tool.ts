@@ -11,13 +11,13 @@ import { requireItemReference } from '@/services/archive-metadata/item-reference
 import { isSafeArchivePathComponent } from '@/services/archive-metadata/page-image.js';
 import { startCallDeadline } from '@/services/call-deadline.js';
 
-export const IA_PAGE_IMAGE_UI_RESOURCE_URI = 'ui://internet-archive/page-image.html';
+export const IA_PAGE_IMAGE_UI_RESOURCE_URI = 'ui://internet-archive/page-image-v2.html';
 
 export const iaGetPageImage = appTool('ia_get_page_image', {
   resourceUri: IA_PAGE_IMAGE_UI_RESOURCE_URI,
   title: 'Get a Scanned Book Page Image',
   description:
-    'Fetch one scanned page from an Internet Archive book as a JPEG image content block. The linked ChatGPT UI sends the original JPEG and visual-reading prompt together in one assistant-only MCP Apps ui/message request. This is used instead of updateModelContext because ChatGPT Web does not currently support image blocks in model-context updates. The image is supplied as model input, not displayed as a page preview; the assistant returns text results only. Use after ia_search_book or ia_search_inside when visual confirmation is needed. Pass the exact scan_leaf_number and the same doc prefix returned by ia_search_inside; also pass bookreader_page_index when available so the fallback opens the correct visible page if scandata suppresses leaves. The default auto source fetches only the requested JP2 ZIP member through Archive ZIP-as-directory conversion (it does not download the whole ZIP), then falls back to BookReader JPEG if that member path is unavailable.',
+    'Fetch one scanned page from an Internet Archive book as a JPEG image content block. The linked ChatGPT UI uploads the original JPEG with window.openai.uploadFile, adds the returned file ID to widgetState.imageIds using setWidgetState, and starts a follow-up vision turn with sendFollowUpMessage. This lets ChatGPT itself inspect the scanned page. If the host does not expose these APIs or upload fails, the UI reports the failure and does not claim visual verification. Use after ia_search_book or ia_search_inside when visual confirmation is needed. Pass the exact scan_leaf_number and the same doc prefix returned by ia_search_inside; also pass bookreader_page_index when available so the fallback opens the correct visible page if scandata suppresses leaves. The default auto source fetches only the requested JP2 ZIP member through Archive ZIP-as-directory conversion (it does not download the whole ZIP), then falls back to BookReader JPEG if that member path is unavailable.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -148,7 +148,7 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
       deadline,
     );
 
-    // Emit the standard MCP image block; the linked UI sends the same bytes in one assistant-only ui/message.
+    // Emit the standard MCP image block; the linked ChatGPT UI uploads it to the ChatGPT file API.
     ctx.content.image(result.base64, result.mimeType);
     ctx.log.info('Internet Archive page image fetched', {
       identifier: item.identifier,
@@ -181,23 +181,23 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
     {
       type: 'text',
       text: [
-        `**Book:** ${escapeMarkdownInline(result.identifier)}`,
-        `**Document:** ${escapeMarkdownInline(result.doc)}`,
-        `**Scan leaf:** ${result.scan_leaf_number}`,
+        \`**Book:** \${escapeMarkdownInline(result.identifier)}\`,
+        \`**Document:** \${escapeMarkdownInline(result.doc)}\`,
+        \`**Scan leaf:** \${result.scan_leaf_number}\`,
         result.bookreader_page_index !== undefined
-          ? `**BookReader page index:** ${result.bookreader_page_index}`
+          ? \`**BookReader page index:** \${result.bookreader_page_index}\`
           : undefined,
-        `**Image source:** ${result.image_source}`,
-        `**MIME type:** ${result.mime_type}`,
-        `**Image size:** ${result.size_bytes.toLocaleString()} bytes`,
+        \`**Image source:** \${result.image_source}\`,
+        \`**MIME type:** \${result.mime_type}\`,
+        \`**Image size:** \${result.size_bytes.toLocaleString()} bytes\`,
         result.image_width !== undefined && result.image_height !== undefined
-          ? `**Image dimensions:** ${result.image_width} × ${result.image_height}`
+          ? \`**Image dimensions:** \${result.image_width} × \${result.image_height}\`
           : undefined,
-        `**Image URL:** ${result.image_url}`,
-        'The linked ChatGPT UI sends the JPEG with reading instructions in one assistant-only ui/message; no page preview is rendered.',
+        \`**Image URL:** \${result.image_url}\`,
+        'The linked ChatGPT UI uploads the JPEG and attaches its file ID to the next model turn with widgetState.imageIds.',
       ]
         .filter((line): line is string => line !== undefined)
-        .join('\\n'),
+        .join('\\\\n'),
     },
   ],
 });
