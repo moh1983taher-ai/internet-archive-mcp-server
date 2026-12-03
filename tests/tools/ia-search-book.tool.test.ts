@@ -96,8 +96,8 @@ describe('iaSearchBook', () => {
           ],
         },
       ],
-      search_incomplete: false,
-      truncated: false,
+      search_incomplete: 'لا',
+      truncated: 'لا',
     })
       .map((block) => block.text ?? '')
       .join('\n');
