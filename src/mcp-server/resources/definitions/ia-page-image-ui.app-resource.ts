@@ -43,7 +43,7 @@ export const iaPageImageUiResource = appResource(IA_PAGE_IMAGE_UI_RESOURCE_URI, 
   name: 'ia-page-image-ui',
   title: 'Automatic Internet Archive Page Reading',
   description:
-    'Automatically places the original JPEG image content block into the model context through the standard MCP Apps updateModelContext bridge, then starts an assistant-only reading turn. No page preview is rendered; the assistant returns text results only.',
+    'Automatically sends the original JPEG and visual-reading instructions together through one assistant-only MCP Apps message. The image is not rendered as a page preview; the assistant returns text results only.',
   params: ParamsSchema,
   cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' },
   _meta: {
