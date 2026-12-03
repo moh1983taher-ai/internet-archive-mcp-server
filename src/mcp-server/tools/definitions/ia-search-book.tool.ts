@@ -163,14 +163,20 @@ export const iaSearchBook = tool('ia_search_book', {
   format: (result) => {
     const lines = [
       `**Book:** [${escapeMarkdownInline(result.identifier)}](https://archive.org/details/${encodeURIComponent(result.identifier)})`,
-      `**OCR documents searched:** ${result.documents.length}${result.documents_truncated ? ' (more documents omitted by the limit)' : ''}`,
-      `**Distinct matches:** ${result.matches.length}${result.truncated ? ' (additional matches omitted)' : ''}`,
+      `**OCR documents searched:** ${result.documents.length}`,
+      `**Documents:** ${result.documents.map(escapeMarkdownInline).join('، ')}`,
+      `**Documents truncated:** ${result.documents_truncated ? 'yes' : 'no'}`,
+      `**Search variants:** ${result.query_variants.map(escapeMarkdownInline).join('؛ ')}`,
+      `**Distinct matches:** ${result.matches.length}`,
+      `**Truncated:** ${result.truncated ? 'yes' : 'no'}`,
+      `**Scandata status:** ${result.scandata_status}`,
+      `**Search failures:** ${result.failures.length}`,
     ];
 
     for (const [index, match] of result.matches.entries()) {
       lines.push(
         '',
-        `**Match ${index + 1} — ${escapeMarkdownInline(match.doc)}:**`,
+        `**Match ${index + 1} — ${escapeMarkdownInline(match.doc)} — ${escapeMarkdownInline(match.query)}:**`,
         escapeMarkdownInline(match.text),
       );
       for (const page of match.pages) {
@@ -178,14 +184,15 @@ export const iaSearchBook = tool('ia_search_book', {
           `scan leaf ${page.scan_leaf_number}`,
           page.bookreader_page_index !== undefined
             ? `BookReader index ${page.bookreader_page_index}`
-            : undefined,
+            : 'BookReader index unavailable',
           page.printed_page_number !== undefined
             ? `printed label ${escapeMarkdownInline(page.printed_page_number)}`
-            : undefined,
-        ].filter(Boolean).join(' · ');
+            : 'printed label unavailable',
+        ].join(' · ');
         lines.push(
           `- ${location}`,
-          ...(page.page_url ? [`  ${page.page_url}`] : []),
+          `  Dimensions: ${page.page_width ?? 'unknown'} × ${page.page_height ?? 'unknown'}`,
+          ...(page.page_url ? [`  ${page.page_url}`] : ['  Page link unavailable']),
         );
       }
     }
@@ -193,8 +200,11 @@ export const iaSearchBook = tool('ia_search_book', {
     if (result.matches.length === 0) {
       lines.push('', 'No matching passages were returned by the OCR indexes.');
     }
-    if (result.failures.length > 0) {
-      lines.push('', `Some document searches failed: ${result.failures.length}.`);
+    for (const failure of result.failures) {
+      lines.push(
+        '',
+        `**Search failure — ${escapeMarkdownInline(failure.doc)} — ${escapeMarkdownInline(failure.query)}:** ${escapeMarkdownInline(failure.message)}`,
+      );
     }
     return [{ type: 'text', text: lines.join('\\n') }];
   },
