@@ -71,7 +71,6 @@ describe('iaSearchInside', () => {
     expect(result.matches).toHaveLength(1);
     expect(result.truncated).toBe(true);
     expect(result.matches[0].pages[0]).toEqual({
-      scan_leaf_number: 14,
       printed_page_number: '12',
       page_url: pageUrl,
     });
@@ -103,8 +102,6 @@ describe('iaSearchInside', () => {
           text: 'A line with the phrase inside it.',
           pages: [
             {
-              scan_leaf_number: 14,
-              bookreader_page_index: 13,
               printed_page_number: '12',
               page_url: pageUrl,
             },
@@ -112,7 +109,7 @@ describe('iaSearchInside', () => {
         },
         {
           text: 'A second occurrence.',
-          pages: [{ scan_leaf_number: 28 }],
+          pages: [{}],
         },
       ],
     };
@@ -123,11 +120,11 @@ describe('iaSearchInside', () => {
     expect(rendered).toContain('A line with the phrase inside it.');
     expect(rendered).toContain(`[12](${pageUrl})`);
     expect(rendered).toContain('لم يُتحقق منه بصريًا');
-    expect(rendered).toContain('رقم الورقة التسلسلي في الأرشيف:** 28');
     expect(rendered).toContain('توجد نتائج إضافية لم تُعرض');
     expect(rendered).not.toContain('Word boxes');
     expect(rendered).not.toContain('2134 × 3328');
     expect(rendered).not.toContain('BookReader index');
+    expect(rendered).toContain('نتائج إضافية:** نعم، لم تُعرض كلها');
   });
 
   it('passes the compact response through the complete MCP tool contract', async () => {
