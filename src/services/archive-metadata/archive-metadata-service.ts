@@ -326,23 +326,18 @@ export class ArchiveMetadataService {
     });
 
     if (routing.documents.length === 0) {
-      throw notFound(
-        `Item "${identifier}" has no searchable DjVuTXT or ABBYY OCR documents.`,
-        {
-          reason: 'no_ocr_document',
-          identifier,
-          recovery: {
-            hint: 'Verify that the Archive item contains a DjVuTXT or ABBYY OCR file.',
-          },
+      throw notFound(`Item "${identifier}" has no searchable DjVuTXT or ABBYY OCR documents.`, {
+        reason: 'no_ocr_document',
+        identifier,
+        recovery: {
+          hint: 'Verify that the Archive item contains a DjVuTXT or ABBYY OCR file.',
         },
-      );
+      });
     }
 
     const documents = routing.documents.slice(0, maxDocuments);
     const queries = [...new Set(queryVariants.map((value) => value.trim()).filter(Boolean))];
-    const tasks = queries.flatMap((query) =>
-      documents.map((doc) => ({ doc, query })),
-    );
+    const tasks = queries.flatMap((query) => documents.map((doc) => ({ doc, query })));
     const taskResults: Array<
       | { doc: string; query: string; response: InsideSearchResponse }
       | { doc: string; query: string; error: string }
@@ -403,9 +398,7 @@ export class ArchiveMetadataService {
       }
     };
 
-    await Promise.all(
-      Array.from({ length: Math.min(4, tasks.length) }, () => worker()),
-    );
+    await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, () => worker()));
     if (ctx.signal.aborted) throw ctx.signal.reason;
 
     const hasMatches = taskResults.some(
