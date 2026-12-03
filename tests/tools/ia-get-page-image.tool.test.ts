@@ -85,12 +85,14 @@ describe('iaGetPageImage', () => {
     expect(result.structuredContent).not.toHaveProperty('base64');
   });
 
-  it('describes the standard MCP Apps model-context image handoff', () => {
+  it('describes the ChatGPT Web assistant-only image-message handoff', () => {
     expect(iaGetPageImage.description).toContain(
-      'passes the original JPEG image content block into model context',
+      'sends the original JPEG and visual-reading prompt together',
     );
-    expect(iaGetPageImage.description).toContain('updateModelContext bridge');
-    expect(iaGetPageImage.description).toContain('assistant-only reading turn');
+    expect(iaGetPageImage.description).toContain('one assistant-only MCP Apps ui/message request');
+    expect(iaGetPageImage.description).toContain(
+      'does not currently support image blocks in model-context updates',
+    );
   });
 
   it('registers a linked MCP App resource for the ChatGPT image handoff UI', () => {
