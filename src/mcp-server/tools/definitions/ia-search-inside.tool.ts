@@ -86,8 +86,8 @@ export const iaSearchInside = tool('ia_search_inside', {
       .array(insideSearchMatchSchema)
       .describe('OCR passages linked directly to their exact scanned pages.'),
     truncated: z
-      .boolean()
-      .describe('True when more matching passages exist than max_matches permits.'),
+      .enum(['نعم', 'لا'])
+      .describe('نعم when more matching passages exist than max_matches permits; otherwise لا.'),
     api_error: z
       .string()
       .optional()
@@ -143,7 +143,7 @@ export const iaSearchInside = tool('ia_search_inside', {
 
     return {
       identifier: item.identifier,
-      truncated: result.matches.length > matches.length,
+      truncated: result.matches.length > matches.length ? 'نعم' : 'لا',
       matches: matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
@@ -198,7 +198,7 @@ export const iaSearchInside = tool('ia_search_inside', {
     }
     lines.push(
       '',
-      `**نتائج إضافية:** ${result.truncated ? 'نعم، لم تُعرض كلها' : 'لا'}.`,
+      `**هل توجد نتائج إضافية؟** ${result.truncated}.`,
     );
     if (result.api_error) {
       lines.push('', `**تنبيه من خدمة الأرشيف:** ${escapeMarkdownInline(result.api_error)}`);
