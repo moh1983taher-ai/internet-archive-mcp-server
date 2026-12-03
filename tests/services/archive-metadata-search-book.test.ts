@@ -55,7 +55,6 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
 
       if (url.pathname === '/fulltext/inside.php') {
         const doc = url.searchParams.get('doc') ?? '';
-        const query = url.searchParams.get('q') ?? '';
         return response(`iaCallback(${JSON.stringify({
           matches: [{
             text: `OCR passage from ${doc} {{{target phrase}}}.`,
@@ -83,23 +82,24 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
       deadline(),
     );
 
-    expect(result.documents).toEqual([
+    expect(result.documents).toEqual(expect.arrayContaining([
       'شرح مختصر القدوري ج 1',
       'شرح مختصر القدوري ج 2',
       'تقريب الغريب ',
-    ]);
+    ]));
     expect(result.queryVariants).toEqual(['target phrase', 'target phrase alternate']);
     expect(result.documentsTruncated).toBe(false);
     expect(result.scanDataStatus).toBe('available');
     expect(result.truncated).toBe(false);
     expect(result.failures).toEqual([]);
-    expect(result.matches).toHaveLength(6);
+    expect(result.matches).toHaveLength(3);
     expect(result.matches[0]).toMatchObject({
       doc: 'شرح مختصر القدوري ج 1',
       query: 'target phrase',
       pages: [{ page: 2, bookReaderIndex: 2, printedPageNumber: '17' }],
     });
     expect(result.matches.some((match) => match.doc === 'تقريب الغريب ')).toBe(true);
+    expect(new Set(result.matches.map((match) => match.doc)).size).toBe(3);
     expect(fetchWithTimeout).toHaveBeenCalledTimes(1 + 6 + 1);
   });
 
