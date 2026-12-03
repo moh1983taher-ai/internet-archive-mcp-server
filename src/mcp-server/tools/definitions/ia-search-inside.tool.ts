@@ -172,7 +172,7 @@ export const iaSearchInside = tool('ia_search_inside', {
 
   format: (result) => {
     const lines = [
-      `**الكتاب:** [${escapeMarkdownInline(result.identifier)}](${result.book_url})`,
+      `**الكتاب:** [${escapeMarkdownInline(result.identifier)}](https://archive.org/details/${encodeURIComponent(result.identifier)})`,
     ];
 
     result.matches.forEach((match) => {
