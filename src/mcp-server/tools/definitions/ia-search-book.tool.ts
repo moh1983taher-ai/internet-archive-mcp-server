@@ -203,6 +203,6 @@ export const iaSearchBook = tool('ia_search_book', {
       lines.push('', 'لم يُرجع الأرشيف رابطًا مباشرًا للصفحة المطابقة.');
     }
 
-    return [{ type: 'text', text: lines.join('\\n') }];
+    return [{ type: 'text', text: lines.join('\n') }];
   },
 });
