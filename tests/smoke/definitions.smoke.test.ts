@@ -24,7 +24,6 @@ vi.mock('@/services/archive-metadata/archive-metadata-service.js', () => ({
 import { iaItemResource } from '@/mcp-server/resources/definitions/ia-item.resource.js';
 import { iaFindSnapshots } from '@/mcp-server/tools/definitions/ia-find-snapshots.tool.js';
 import { iaGetItem } from '@/mcp-server/tools/definitions/ia-get-item.tool.js';
-import { iaGetPageImage } from '@/mcp-server/tools/definitions/ia-get-page-image.tool.js';
 import { iaGetSnapshot } from '@/mcp-server/tools/definitions/ia-get-snapshot.tool.js';
 import { iaGetText } from '@/mcp-server/tools/definitions/ia-get-text.tool.js';
 import { iaSearchItems } from '@/mcp-server/tools/definitions/ia-search-items.tool.js';
@@ -54,11 +53,10 @@ beforeEach(() => {
 describe('tool annotations', () => {
   const tools = Object.values(toolDefinitions);
 
-  it('covers all eight ia_* tools', () => {
+  it('covers all seven active ia_* tools', () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       'ia_find_snapshots',
       'ia_get_item',
-      'ia_get_page_image',
       'ia_get_snapshot',
       'ia_get_text',
       'ia_search_book',
@@ -198,31 +196,6 @@ describe('definition smoke test', () => {
 
     expect(result.identifier).toBe('pg1342');
     expect(result.file_count).toBe(2);
-  });
-
-  it('executes ia_get_page_image and advertises a page image payload', async () => {
-    mockMetadata.getPageImage.mockResolvedValue({
-      base64: '/9j/2Q==',
-      mimeType: 'image/jpeg',
-      sizeInBytes: 4,
-      source: 'jp2',
-      url: 'https://archive.org/download/pg1342/page.jpg',
-      width: 100,
-      height: 200,
-    });
-
-    const ctx = createMockContext({ errors: iaGetPageImage.errors });
-    const result = await iaGetPageImage.handler(
-      iaGetPageImage.input.parse({
-        identifier: 'pg1342',
-        scan_leaf_number: 12,
-      }),
-      ctx,
-    );
-
-    expect(result.image_source).toBe('jp2');
-    expect(result.scan_leaf_number).toBe(12);
-    expect(result.image_width).toBe(100);
   });
 
   it('executes ia_get_text', async () => {
