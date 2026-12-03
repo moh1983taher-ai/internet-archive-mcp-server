@@ -68,12 +68,14 @@ describe('iaSearchBook', () => {
     expect(result.matches[0]).toMatchObject({
       doc: 'volume 2',
       query: 'target phrase',
-      pages: [{
-        scan_leaf_number: 159,
-        bookreader_page_index: 159,
-        printed_page_number: '160',
-        page_url: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
-      }],
+      pages: [
+        {
+          scan_leaf_number: 159,
+          bookreader_page_index: 159,
+          printed_page_number: '160',
+          page_url: 'https://archive.org/details/book_identifier/page/n159/mode/1up',
+        },
+      ],
     });
   });
 
