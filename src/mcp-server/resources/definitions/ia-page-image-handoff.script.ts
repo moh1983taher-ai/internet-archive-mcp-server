@@ -1,17 +1,17 @@
 /**
- * @fileoverview Deliver Archive JPEG scans to ChatGPT through an assistant-only MCP App message.
+ * @fileoverview Upload Archive JPEG scans to ChatGPT and attach them to the next vision turn.
  * @module mcp-server/resources/definitions/ia-page-image-handoff.script
  *
- * ChatGPT Web does not currently support image blocks through ui/update-model-context.
- * Send the actual JPEG and reading prompt together in one ui/message request instead.
- * Assistant-only audience annotations keep both blocks out of the user-visible transcript.
+ * ChatGPT Apps expose uploadFile, setWidgetState(imageIds), and sendFollowUpMessage
+ * as the supported host-specific path for making widget images visible to the model.
  */
 
-export const IA_PAGE_IMAGE_HANDOFF_SCRIPT = String.raw`
-const app = new App({ name: "Internet Archive Page Reader", version: "3.2.0" });
+export const IA_PAGE_IMAGE_HANDOFF_SCRIPT = String.raw\`
+const app = new App({ name: "Internet Archive Page Reader", version: "3.3.0" });
 const statusNode = document.getElementById("status");
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 let handoffInProgress = false;
+const pendingUploads = new Map();
 const completedHandoffs = new Set();
 
 function applyHostContext(context) {
@@ -64,7 +64,7 @@ function buildReadingPrompt(metadata) {
   ].filter(Boolean).join(String.fromCharCode(10));
 }
 
-function validateImageBlock(imageBlock) {
+function decodeImageBlock(imageBlock) {
   if ((imageBlock.mimeType || "image/jpeg") !== "image/jpeg") {
     throw new Error("نوع الصورة غير متوقع؛ المطلوب JPEG.");
   }
@@ -73,7 +73,7 @@ function validateImageBlock(imageBlock) {
     throw new Error("بيانات صورة الورقة فارغة.");
   }
 
-  const compactBase64 = imageBlock.data.replace(/\s/g, "");
+  const compactBase64 = imageBlock.data.replace(/\\s/g, "");
   const maxBase64Length = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
   if (compactBase64.length > maxBase64Length) {
     throw new Error("حجم صورة الورقة يتجاوز الحد المسموح.");
@@ -88,6 +88,13 @@ function validateImageBlock(imageBlock) {
   if (sizeBytes <= 0 || sizeBytes > MAX_IMAGE_BYTES) {
     throw new Error("حجم صورة الورقة خارج الحد المسموح.");
   }
+
+  const binary = atob(compactBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
 }
 
 function getHandoffKey(metadata) {
@@ -99,6 +106,21 @@ function getHandoffKey(metadata) {
   ].join(":");
 }
 
+function getOpenAIHost() {
+  const host = window.openai;
+  if (
+    !host ||
+    typeof host.uploadFile !== "function" ||
+    typeof host.setWidgetState !== "function" ||
+    typeof host.sendFollowUpMessage !== "function"
+  ) {
+    throw new Error(
+      "هذا المضيف لا يتيح واجهات رفع الملفات وإرفاق الصور بسياق النموذج.",
+    );
+  }
+  return host;
+}
+
 async function handoffImage(result) {
   if (handoffInProgress || result?.isError) return;
 
@@ -108,7 +130,7 @@ async function handoffImage(result) {
   );
 
   if (!imageBlock) {
-    statusNode.textContent = "لم تصل صورة الورقة من خادم الأرشيف.";
+    statusNode.textContent = "لم تصل بيانات صورة الورقة من خادم الأرشيف.";
     return;
   }
 
@@ -117,41 +139,48 @@ async function handoffImage(result) {
   if (completedHandoffs.has(handoffKey)) return;
 
   handoffInProgress = true;
-  statusNode.textContent = "جارٍ التحقق من صورة الورقة وإرسالها للقراءة البصرية…";
+  statusNode.textContent = "جارٍ تجهيز صورة الورقة لرفعها إلى ChatGPT…";
 
   try {
-    validateImageBlock(imageBlock);
+    const openai = getOpenAIHost();
+    let fileId = pendingUploads.get(handoffKey);
 
-    if (typeof app.sendMessage !== "function") {
-      throw new Error("المضيف لا يتيح إرسال رسالة MCP Apps.");
+    if (!fileId) {
+      const bytes = decodeImageBlock(imageBlock);
+      const file = new File([bytes], "archive-scanned-page.jpg", {
+        type: "image/jpeg",
+      });
+      const uploaded = await openai.uploadFile(file);
+      fileId = uploaded?.fileId;
+
+      if (typeof fileId !== "string" || fileId.length === 0) {
+        throw new Error("لم يُعِد ChatGPT معرّفًا صالحًا للملف بعد رفع الصورة.");
+      }
+      pendingUploads.set(handoffKey, fileId);
     }
 
-    const response = await app.sendMessage({
-      role: "user",
-      content: [
-        {
-          type: "text",
-          text: buildReadingPrompt(metadata),
-          annotations: { audience: ["assistant"] },
-        },
-        {
-          type: "image",
-          data: imageBlock.data.replace(/\s/g, ""),
-          mimeType: "image/jpeg",
-          annotations: { audience: ["assistant"] },
-        },
-      ],
+    const currentState =
+      openai.widgetState && typeof openai.widgetState === "object"
+        ? openai.widgetState
+        : {};
+
+    openai.setWidgetState({
+      ...currentState,
+      modelContent: buildReadingPrompt(metadata),
+      imageIds: [fileId],
     });
 
-    if (response?.isError) {
-      throw new Error("رفض ChatGPT استلام رسالة القراءة المصورة.");
-    }
+    await openai.sendFollowUpMessage({
+      prompt: "اقرأ صورة الورقة المرفقة الآن وفق تعليمات القراءة وبيانات الصفحة في سياق الأداة.",
+    });
 
+    pendingUploads.delete(handoffKey);
     completedHandoffs.add(handoffKey);
-    statusNode.textContent = "أُرسلت صورة الورقة إلى النموذج للقراءة البصرية.";
+    statusNode.textContent =
+      "رُفعت صورة الورقة وأُرفقت بسياق ChatGPT، وأُرسلت تعليمات قراءتها.";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    statusNode.textContent = "تعذّر تسليم صورة الورقة: " + message;
+    statusNode.textContent = "تعذّر إيصال صورة الورقة إلى ChatGPT: " + message;
   } finally {
     handoffInProgress = false;
   }
@@ -167,4 +196,4 @@ app.connect()
   .catch((error) => {
     statusNode.textContent = "تعذّر الاتصال بواجهة ChatGPT: " + String(error);
   });
-`;
+\`;
