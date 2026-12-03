@@ -74,9 +74,7 @@ function createHarness(options: HarnessOptions = {}): {
     widgetState: { existingFlag: 'preserved' },
     async uploadFile(file: UploadedFile): Promise<{ fileId?: string }> {
       uploads.push(file);
-      return options.uploadFile
-        ? options.uploadFile(file)
-        : { fileId: 'file_archive_page_1' };
+      return options.uploadFile ? options.uploadFile(file) : { fileId: 'file_archive_page_1' };
     },
     setWidgetState(nextState: WidgetState): void {
       widgetStates.push(nextState);
