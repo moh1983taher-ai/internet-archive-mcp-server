@@ -143,7 +143,7 @@ export const iaSearchInside = tool('ia_search_inside', {
 
     return {
       identifier: item.identifier,
-      truncated: result.matches.length > matches.length ? 'نعم' : 'لا',
+      truncated: result.matches.length > matches.length ? ('نعم' as const) : ('لا' as const),
       matches: matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
