@@ -33,6 +33,7 @@ import {
 import {
   attachScanPageReferences,
   buildInsideSearchUrl,
+  type InsideBookSearchResponse,
   type InsideSearchResponse,
   isArchiveDataNode,
   parseInsideSearchResponse,
@@ -254,6 +255,229 @@ export class ArchiveMetadataService {
 
   constructor(config: AppConfig, _storage: StorageService) {
     this.headers = { 'User-Agent': getUserAgent(config.mcpServerVersion) };
+  }
+
+  /**
+   * Search every OCR document belonging to one Archive item. The complete manifest and routing
+   * are read once; document/query searches then run with bounded concurrency, and scandata is
+   * fetched once to resolve all matching leaves to BookReader indexes and printed labels.
+   */
+  async searchInsideBook(
+    identifier: string,
+    queryVariants: string[],
+    maxDocuments: number,
+    maxMatches: number,
+    ctx: Context,
+    deadline: CallDeadline,
+  ): Promise<InsideBookSearchResponse> {
+    const routing = await this.readMetadata(identifier, '', ctx, deadline, (raw) => {
+      if (raw.is_dark === true || (raw.metadata === undefined && raw.files === undefined)) {
+        throw itemNotFound(
+          ctx,
+          identifier,
+          `Item "${identifier}" not found in the Internet Archive or it is dark (restricted).`,
+        );
+      }
+      const host = isArchiveDataNode(raw.d1)
+        ? raw.d1
+        : isArchiveDataNode(raw.d2)
+          ? raw.d2
+          : undefined;
+      const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
+      const files = Array.isArray(raw.files) ? raw.files : [];
+      const documentNames = new Set<string>();
+      const scanDataFile = files.find((entry: unknown) => {
+        if (typeof entry !== 'object' || entry === null) return false;
+        const file = entry as Record<string, unknown>;
+        const name = typeof file.name === 'string' ? file.name : '';
+        const format = typeof file.format === 'string' ? file.format.toLowerCase() : '';
+        return /(?:^|_)scandata\.xml$/i.test(name) || format === 'scandata';
+      });
+      const scanDataName =
+        typeof scanDataFile === 'object' &&
+        scanDataFile !== null &&
+        typeof (scanDataFile as Record<string, unknown>).name === 'string'
+          ? ((scanDataFile as Record<string, unknown>).name as string)
+          : undefined;
+
+      for (const entry of files) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const file = entry as Record<string, unknown>;
+        if (file.private === 'true' || typeof file.name !== 'string') continue;
+        const name = file.name;
+        const match = /^(.*)_(?:djvu\.txt|abbyy\.gz)$/i.exec(name);
+        if (match?.[1]) documentNames.add(match[1]);
+      }
+
+      if (!host || !dir) {
+        throw serviceUnavailable(
+          'The Internet Archive Metadata API did not provide a usable data-node location.',
+          unavailable(ctx),
+        );
+      }
+      return {
+        host,
+        dir,
+        scanDataName,
+        documents: [...documentNames].sort((a, b) =>
+          a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
+        ),
+      };
+    });
+
+    if (routing.documents.length === 0) {
+      throw notFound(`Item "${identifier}" has no searchable DjVuTXT or ABBYY OCR documents.`, {
+        reason: 'no_ocr_document',
+        identifier,
+        recovery: {
+          hint: 'Verify that the Archive item contains a DjVuTXT or ABBYY OCR file.',
+        },
+      });
+    }
+
+    const documents = routing.documents.slice(0, maxDocuments);
+    const queries = [...new Set(queryVariants.map((value) => value.trim()).filter(Boolean))];
+    const tasks = queries.flatMap((query) => documents.map((doc) => ({ doc, query })));
+    const taskResults: Array<
+      | { doc: string; query: string; response: InsideSearchResponse }
+      | { doc: string; query: string; error: string }
+      | undefined
+    > = new Array(tasks.length);
+    let nextTask = 0;
+
+    const searchOne = async (doc: string, query: string): Promise<InsideSearchResponse> =>
+      this.retry(INSIDE_API, ctx, deadline, async (signal) => {
+        let url: string;
+        try {
+          url = buildInsideSearchUrl(routing.host, identifier, doc, routing.dir, query);
+        } catch (err) {
+          throw serviceUnavailable(
+            'The Internet Archive Metadata API returned an invalid data-node location.',
+            unavailable(ctx),
+            { cause: err },
+          );
+        }
+        const response = await fetchWithTimeout(url, deadline.nextTimeoutMs(), ctx, {
+          headers: this.headers,
+          signal,
+        }).catch((err: unknown) => {
+          throw statusError(err, INSIDE_API, ctx);
+        });
+        const body = await response.text().catch((err: unknown) => {
+          throw bodyReadError(err, INSIDE_API.name);
+        });
+        try {
+          return parseInsideSearchResponse(body);
+        } catch (err) {
+          throw serviceUnavailable(
+            `${INSIDE_API.name} returned an unreadable response.`,
+            unavailable(ctx),
+            { cause: err },
+          );
+        }
+      });
+
+    const worker = async (): Promise<void> => {
+      while (true) {
+        const taskIndex = nextTask++;
+        if (taskIndex >= tasks.length) return;
+        const task = tasks[taskIndex];
+        if (!task) continue;
+        try {
+          taskResults[taskIndex] = {
+            ...task,
+            response: await searchOne(task.doc, task.query),
+          };
+        } catch (err) {
+          if (ctx.signal.aborted) throw ctx.signal.reason;
+          taskResults[taskIndex] = {
+            ...task,
+            error: err instanceof Error ? err.message : String(err),
+          };
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, () => worker()));
+    if (ctx.signal.aborted) throw ctx.signal.reason;
+
+    const hasMatches = taskResults.some(
+      (entry) => entry !== undefined && 'response' in entry && entry.response.matches.length > 0,
+    );
+    let scanDataStatus: 'available' | 'missing' | 'unavailable' = routing.scanDataName
+      ? 'unavailable'
+      : 'missing';
+    let pageMap: ReturnType<typeof parseScanDataPageMap> | undefined;
+
+    if (routing.scanDataName && hasMatches) {
+      const scanDataUrl = `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/${encodeURIComponent(routing.scanDataName)}`;
+      try {
+        const response = await fetchWithTimeout(scanDataUrl, deadline.nextTimeoutMs(), ctx, {
+          headers: this.headers,
+          signal: ctx.signal,
+        });
+        const xml = await response.text();
+        if (isHtmlPage(xml) || !/<pageData\b/i.test(xml)) {
+          ctx.log.warning('Scandata file was not readable XML', {
+            identifier,
+            scanDataFile: routing.scanDataName,
+          });
+        } else {
+          pageMap = parseScanDataPageMap(xml);
+          scanDataStatus = 'available';
+        }
+      } catch (err) {
+        if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+        ctx.log.warning('Could not resolve book-search leaves against scandata', {
+          identifier,
+          scanDataFile: routing.scanDataName,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const matches: InsideBookSearchResponse['matches'] = [];
+    const failures: InsideBookSearchResponse['failures'] = [];
+    const seen = new Set<string>();
+    for (const entry of taskResults) {
+      if (!entry) continue;
+      if ('error' in entry) {
+        failures.push({ doc: entry.doc, query: entry.query, message: entry.error.slice(0, 500) });
+        continue;
+      }
+      const resolved = pageMap
+        ? attachScanPageReferences(entry.response, pageMap, identifier)
+        : entry.response;
+      for (const match of resolved.matches) {
+        const dedupeKey = [
+          entry.doc,
+          match.pages.map((page) => page.page).join(','),
+          match.text.replace(/\s+/g, ' ').trim(),
+        ].join('|');
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        matches.push({ doc: entry.doc, query: entry.query, ...match });
+      }
+    }
+
+    ctx.log.info('Internet Archive multi-volume book searched', {
+      identifier,
+      documentCount: documents.length,
+      queryCount: queries.length,
+      taskCount: tasks.length,
+      matchCount: Math.min(matches.length, maxMatches),
+      failures: failures.length,
+    });
+
+    return {
+      documents,
+      documentsTruncated: routing.documents.length > documents.length,
+      queryVariants: queries,
+      matches: matches.slice(0, maxMatches),
+      truncated: matches.length > maxMatches,
+      failures: failures.slice(0, 20),
+      scanDataStatus,
+    };
   }
 
   /**

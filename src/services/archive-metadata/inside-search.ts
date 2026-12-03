@@ -38,6 +38,32 @@ export interface InsideSearchResponse {
   scanDataStatus?: 'available' | 'missing' | 'unavailable';
 }
 
+/** A match found in one OCR document while searching every volume of an Archive item. */
+export interface InsideBookSearchMatch extends InsideSearchMatch {
+  /** Exact BookReader document prefix used for this result. */
+  doc: string;
+  /** Query variant that produced this result. */
+  query: string;
+}
+
+/** A document/query pair that could not be searched; other successful results remain usable. */
+export interface InsideBookSearchFailure {
+  doc: string;
+  message: string;
+  query: string;
+}
+
+/** Consolidated results from a bounded, multi-document book search. */
+export interface InsideBookSearchResponse {
+  documents: string[];
+  documentsTruncated: boolean;
+  failures: InsideBookSearchFailure[];
+  matches: InsideBookSearchMatch[];
+  queryVariants: string[];
+  scanDataStatus: 'available' | 'missing' | 'unavailable';
+  truncated: boolean;
+}
+
 /** Archive data-node hostnames only; never let item metadata direct requests to another host. */
 export function isArchiveDataNode(value: unknown): value is string {
   return typeof value === 'string' && /^ia[0-9]+(?:\.[a-z0-9-]+)*\.archive\.org$/i.test(value);
