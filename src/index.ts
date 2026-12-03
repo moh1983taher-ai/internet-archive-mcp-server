@@ -13,6 +13,7 @@ import {
   iaGetPageImage,
   iaGetSnapshot,
   iaGetText,
+  iaSearchBook,
   iaSearchInside,
   iaSearchItems,
 } from './mcp-server/tools/definitions/index.js';
