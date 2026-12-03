@@ -67,13 +67,11 @@ describe('iaSearchBook', () => {
       expect.objectContaining({ budgetSeconds: 55 }),
     );
     expect(result).toEqual({
-      identifier: 'book_identifier',
       matches: [
         {
           text: 'A passage with {{{target phrase}}}.',
           pages: [
             {
-              scan_leaf_number: 159,
               printed_page_number: '160',
               page_url: pageUrl,
             },
@@ -81,19 +79,17 @@ describe('iaSearchBook', () => {
         },
       ],
       search_incomplete: false,
-      additional_matches: false,
+      truncated: false,
     });
   });
 
   it('pairs each OCR passage with a direct link to its exact page and warns that the page label is unverified', () => {
     const rendered = iaSearchBook.format!({
-      identifier: 'book_identifier',
       matches: [
         {
           text: 'A passage with target phrase.',
           pages: [
             {
-              scan_leaf_number: 159,
               printed_page_number: '160',
               page_url: pageUrl,
             },
@@ -101,7 +97,8 @@ describe('iaSearchBook', () => {
         },
       ],
       search_incomplete: false,
-      additional_matches: false,
+      search_incomplete: false,
+      truncated: false,
     })
       .map((block) => block.text ?? '')
       .join('\n');
@@ -120,17 +117,17 @@ describe('iaSearchBook', () => {
       matches: [
         {
           text: 'A passage without a page label.',
-          pages: [{ scan_leaf_number: 6, page_url: pageUrl }],
+          pages: [{ page_url: pageUrl }],
         },
       ],
       search_incomplete: false,
-      additional_matches: false,
+      search_incomplete: false,
+      truncated: false,
     })
       .map((block) => block.text ?? '')
       .join('\n');
 
     expect(rendered).toContain('رقم الصفحة المطبوع:** غير متوفر');
-    expect(rendered).toContain('رقم الورقة التسلسلي في الأرشيف:** 6');
     expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
     expect(rendered).not.toContain('رقم الصفحة المطبوع:** 6');
   });
@@ -145,7 +142,8 @@ describe('iaSearchBook', () => {
       .map((block) => block.text ?? '')
       .join('\n');
 
-    expect(rendered).toContain('لم يكتمل البحث في جميع ملفات OCR');
+    expect(rendered).toContain('حالة البحث:** غير مكتمل');
+    expect(rendered).toContain('نتائج إضافية:** لا');
   });
 
   it('passes the compact response through the complete MCP tool contract', async () => {
