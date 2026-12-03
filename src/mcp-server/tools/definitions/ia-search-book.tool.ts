@@ -142,8 +142,8 @@ export const iaSearchBook = tool('ia_search_book', {
         })),
       })),
       search_incomplete:
-        result.documentsTruncated || result.failures.length > 0 ? 'نعم' : 'لا',
-      truncated: result.truncated ? 'نعم' : 'لا',
+        result.documentsTruncated || result.failures.length > 0 ? ('نعم' as const) : ('لا' as const),
+      truncated: result.truncated ? ('نعم' as const) : ('لا' as const),
     };
   },
 
