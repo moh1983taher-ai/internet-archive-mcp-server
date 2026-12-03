@@ -58,9 +58,15 @@ function createHarness(withUpdateModelContext = true): {
 
   class FakeApp {
     ontoolresult?: (result: unknown) => Promise<void>;
+    updateModelContext?: (params: CapturedEvent['params']) => Promise<void>;
 
     constructor() {
       state.app = this;
+      if (withUpdateModelContext) {
+        this.updateModelContext = async (params) => {
+          events.push({ type: 'updateModelContext', params });
+        };
+      }
     }
 
     async connect(): Promise<void> {}
@@ -69,27 +75,14 @@ function createHarness(withUpdateModelContext = true): {
       return {};
     }
 
-    async updateModelContext(params: CapturedEvent['params']): Promise<void> {
-      events.push({ type: 'updateModelContext', params });
-    }
-
     async sendMessage(message: CapturedEvent['message']): Promise<{ isError?: boolean }> {
       events.push({ type: 'sendMessage', message });
       return {};
     }
   }
 
-  const runtimeApp = new FakeApp();
-  if (!withUpdateModelContext) {
-    runtimeApp.updateModelContext = undefined;
-  }
-
   runInNewContext(IA_PAGE_IMAGE_HANDOFF_SCRIPT, {
-    App: class {
-      constructor() {
-        return runtimeApp;
-      }
-    },
+    App: FakeApp,
     applyDocumentTheme: () => {},
     applyHostFonts: () => {},
     applyHostStyleVariables: () => {},
