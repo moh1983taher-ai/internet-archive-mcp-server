@@ -85,9 +85,11 @@ describe('iaGetPageImage', () => {
     expect(result.structuredContent).not.toHaveProperty('base64');
   });
 
-  it('describes the ChatGPT file upload and model-visible image handoff', () => {
-    expect(iaGetPageImage.description).toContain('uploads the JPEG through ChatGPT’s file bridge');
-    expect(iaGetPageImage.description).toContain('model-visible imageIds state');
+  it('describes the standard MCP Apps model-context image handoff', () => {
+    expect(iaGetPageImage.description).toContain(
+      'passes the original JPEG image content block into model context',
+    );
+    expect(iaGetPageImage.description).toContain('updateModelContext bridge');
     expect(iaGetPageImage.description).toContain('assistant-only reading turn');
   });
 
