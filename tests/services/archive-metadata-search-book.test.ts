@@ -65,6 +65,8 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
 
       if (url.pathname.endsWith('_scandata.xml')) {
         return response(`<book><pageData>
+          <page leafNum="0"><pageNumber></pageNumber></page>
+          <page leafNum="1"><pageNumber></pageNumber></page>
           <page leafNum="2"><pageNumber>17</pageNumber></page>
           <page leafNum="3"><pageNumber>29</pageNumber></page>
         </pageData></book>`);
