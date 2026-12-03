@@ -1,5 +1,5 @@
 /**
- * @fileoverview Runtime tests for the assistant-only JPEG message handoff.
+ * @fileoverview Runtime tests for uploading Archive JPEG scans into ChatGPT vision context.
  * @module tests/resources/ia-page-image-handoff.script.test
  */
 
@@ -7,22 +7,23 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { IA_PAGE_IMAGE_HANDOFF_SCRIPT } from '@/mcp-server/resources/definitions/ia-page-image-handoff.script.js';
 
-type MessageContent = {
+type UploadedFile = {
+  name: string;
   type: string;
-  text?: string;
-  data?: string;
-  mimeType?: string;
-  annotations?: { audience: string[] };
+  size: number;
+  bytes: Uint8Array;
 };
 
-type CapturedMessage = {
-  role: string;
-  content: MessageContent[];
+type WidgetState = {
+  modelContent?: string;
+  imageIds?: string[];
+  [key: string]: unknown;
 };
 
-type HarnessApp = {
-  ontoolresult?: (result: unknown) => Promise<void>;
-  sendMessage: (message: CapturedMessage) => Promise<{ isError?: boolean }>;
+type HarnessOptions = {
+  uploadFile?: (file: UploadedFile) => Promise<{ fileId?: string }>;
+  sendFollowUpMessage?: (args: { prompt: string }) => Promise<void>;
+  exposeHost?: boolean;
 };
 
 const sampleResult = {
@@ -35,14 +36,54 @@ const sampleResult = {
   content: [{ type: 'image', data: '/9j/2Q==', mimeType: 'image/jpeg' }],
 };
 
-function createHarness(sendMessage?: HarnessApp['sendMessage']): {
-  app: HarnessApp;
-  messages: CapturedMessage[];
+function createHarness(options: HarnessOptions = {}): {
+  app: { ontoolresult?: (result: unknown) => Promise<void> };
+  uploads: UploadedFile[];
+  widgetStates: WidgetState[];
+  followUps: string[];
   statusNode: { textContent: string };
 } {
-  const messages: CapturedMessage[] = [];
+  const uploads: UploadedFile[] = [];
+  const widgetStates: WidgetState[] = [];
+  const followUps: string[] = [];
   const statusNode = { textContent: '' };
-  const state: { app: HarnessApp | null } = { app: null };
+  const state: { app: { ontoolresult?: (result: unknown) => Promise<void> } | null } = {
+    app: null,
+  };
+
+  class FakeFile {
+    readonly name: string;
+    readonly type: string;
+    readonly size: number;
+    readonly bytes: Uint8Array;
+
+    constructor(parts: Uint8Array[], name: string, fileOptions: { type: string }) {
+      this.name = name;
+      this.type = fileOptions.type;
+      this.bytes = parts[0];
+      this.size = this.bytes.byteLength;
+    }
+  }
+
+  const openai = {
+    widgetState: { existingFlag: 'preserved' } as WidgetState,
+    async uploadFile(file: UploadedFile): Promise<{ fileId?: string }> {
+      uploads.push(file);
+      return options.uploadFile
+        ? options.uploadFile(file)
+        : { fileId: 'file_archive_page_1' };
+    },
+    setWidgetState(nextState: WidgetState): void {
+      widgetStates.push(nextState);
+      openai.widgetState = nextState;
+    },
+    async sendFollowUpMessage(args: { prompt: string }): Promise<void> {
+      followUps.push(args.prompt);
+      if (options.sendFollowUpMessage) {
+        await options.sendFollowUpMessage(args);
+      }
+    },
+  };
 
   class FakeApp {
     ontoolresult?: (result: unknown) => Promise<void>;
@@ -56,15 +97,14 @@ function createHarness(sendMessage?: HarnessApp['sendMessage']): {
     getHostContext(): Record<string, never> {
       return {};
     }
-
-    async sendMessage(message: CapturedMessage): Promise<{ isError?: boolean }> {
-      messages.push(message);
-      return sendMessage ? sendMessage(message) : {};
-    }
   }
 
   runInNewContext(IA_PAGE_IMAGE_HANDOFF_SCRIPT, {
     App: FakeApp,
+    File: FakeFile,
+    Uint8Array,
+    atob,
+    window: options.exposeHost === false ? {} : { openai },
     applyDocumentTheme: () => {},
     applyHostFonts: () => {},
     applyHostStyleVariables: () => {},
@@ -72,58 +112,60 @@ function createHarness(sendMessage?: HarnessApp['sendMessage']): {
   });
 
   if (!state.app) throw new Error('MCP Apps runtime did not initialize.');
-  return { app: state.app, messages, statusNode };
+  return { app: state.app, uploads, widgetStates, followUps, statusNode };
 }
 
 describe('ia page image handoff script', () => {
-  it('sends the original JPEG and reading instructions together in one assistant-only message', async () => {
+  it('uploads the original JPEG and attaches it to the next ChatGPT vision turn', async () => {
     const harness = createHarness();
 
     await harness.app.ontoolresult?.(sampleResult);
 
-    expect(harness.messages).toHaveLength(1);
-    expect(harness.messages[0]).toMatchObject({
-      role: 'user',
-      content: [
-        {
-          type: 'text',
-          text: expect.stringContaining('رقم الصفحة المطبوع'),
-          annotations: { audience: ['assistant'] },
-        },
-        {
-          type: 'image',
-          data: '/9j/2Q==',
-          mimeType: 'image/jpeg',
-          annotations: { audience: ['assistant'] },
-        },
-      ],
+    expect(harness.uploads).toHaveLength(1);
+    expect(harness.uploads[0]).toMatchObject({
+      name: 'archive-scanned-page.jpg',
+      type: 'image/jpeg',
+      size: 4,
     });
-    expect(harness.messages[0].content[0].text).toContain('volume-2');
-    expect(harness.messages[0].content[1].data).toBe('/9j/2Q==');
-    expect(harness.statusNode.textContent).toContain('أُرسلت صورة الورقة');
+    expect(Array.from(harness.uploads[0].bytes)).toEqual([255, 216, 255, 217]);
+
+    expect(harness.widgetStates).toHaveLength(1);
+    expect(harness.widgetStates[0]).toMatchObject({
+      existingFlag: 'preserved',
+      modelContent: expect.stringContaining('رقم الصفحة المطبوع'),
+      imageIds: ['file_archive_page_1'],
+    });
+    expect(harness.widgetStates[0].modelContent).toContain('volume-2');
+
+    expect(harness.followUps).toHaveLength(1);
+    expect(harness.followUps[0]).toContain('اقرأ صورة الورقة');
+    expect(harness.statusNode.textContent).toContain('رُفعت صورة الورقة');
   });
 
-  it('does not send the same scanned page twice in one widget instance', async () => {
+  it('does not upload or attach the same scanned page twice in one widget instance', async () => {
     const harness = createHarness();
 
     await harness.app.ontoolresult?.(sampleResult);
     await harness.app.ontoolresult?.(sampleResult);
 
-    expect(harness.messages).toHaveLength(1);
+    expect(harness.uploads).toHaveLength(1);
+    expect(harness.widgetStates).toHaveLength(1);
+    expect(harness.followUps).toHaveLength(1);
   });
 
-  it('does not send an empty or missing image payload', async () => {
+  it('does not attempt an upload when the image payload is missing', async () => {
     const harness = createHarness();
     await harness.app.ontoolresult?.({
       structuredContent: sampleResult.structuredContent,
       content: [{ type: 'text', text: 'metadata only' }],
     });
 
-    expect(harness.messages).toHaveLength(0);
-    expect(harness.statusNode.textContent).toContain('لم تصل صورة الورقة');
+    expect(harness.uploads).toHaveLength(0);
+    expect(harness.widgetStates).toHaveLength(0);
+    expect(harness.statusNode.textContent).toContain('لم تصل بيانات صورة الورقة');
   });
 
-  it('rejects unexpected MIME types and malformed Base64 without sending', async () => {
+  it('rejects unexpected MIME types and malformed Base64 without uploading', async () => {
     const harness = createHarness();
 
     await harness.app.ontoolresult?.({
@@ -135,36 +177,58 @@ describe('ia page image handoff script', () => {
       content: [{ type: 'image', data: 'not base64!', mimeType: 'image/jpeg' }],
     });
 
-    expect(harness.messages).toHaveLength(0);
+    expect(harness.uploads).toHaveLength(0);
     expect(harness.statusNode.textContent).toContain('ترميز صورة الورقة Base64 غير صالح');
   });
 
-  it('reports a rejected message and allows a later retry', async () => {
-    let rejectNext = true;
-    const harness = createHarness(async () => {
-      if (rejectNext) {
-        rejectNext = false;
-        return { isError: true };
-      }
-      return {};
-    });
+  it('reports missing ChatGPT file APIs instead of claiming the image was attached', async () => {
+    const harness = createHarness({ exposeHost: false });
 
     await harness.app.ontoolresult?.(sampleResult);
-    expect(harness.statusNode.textContent).toContain('رفض ChatGPT استلام رسالة القراءة المصورة');
 
-    await harness.app.ontoolresult?.(sampleResult);
-    expect(harness.messages).toHaveLength(2);
-    expect(harness.statusNode.textContent).toContain('أُرسلت صورة الورقة');
+    expect(harness.uploads).toHaveLength(0);
+    expect(harness.widgetStates).toHaveLength(0);
+    expect(harness.statusNode.textContent).toContain('لا يتيح واجهات رفع الملفات');
   });
 
-  it('does not mark the page complete while the send promise rejects', async () => {
-    const harness = createHarness(async () => {
-      throw new Error('transport unavailable');
+  it('reuses an uploaded file when the follow-up turn fails and is retried', async () => {
+    let rejectNext = true;
+    const harness = createHarness({
+      sendFollowUpMessage: async () => {
+        if (rejectNext) {
+          rejectNext = false;
+          throw new Error('follow-up unavailable');
+        }
+      },
     });
 
     await harness.app.ontoolresult?.(sampleResult);
+    expect(harness.statusNode.textContent).toContain('follow-up unavailable');
 
-    expect(harness.messages).toHaveLength(1);
-    expect(harness.statusNode.textContent).toContain('transport unavailable');
+    await harness.app.ontoolresult?.(sampleResult);
+    expect(harness.uploads).toHaveLength(1);
+    expect(harness.followUps).toHaveLength(2);
+    expect(harness.statusNode.textContent).toContain('رُفعت صورة الورقة');
+  });
+
+  it('reports upload failures and permits a retry', async () => {
+    let rejectNext = true;
+    const harness = createHarness({
+      uploadFile: async () => {
+        if (rejectNext) {
+          rejectNext = false;
+          throw new Error('upload unavailable');
+        }
+        return { fileId: 'file_archive_page_retry' };
+      },
+    });
+
+    await harness.app.ontoolresult?.(sampleResult);
+    expect(harness.statusNode.textContent).toContain('upload unavailable');
+
+    await harness.app.ontoolresult?.(sampleResult);
+    expect(harness.uploads).toHaveLength(2);
+    expect(harness.followUps).toHaveLength(1);
+    expect(harness.statusNode.textContent).toContain('رُفعت صورة الورقة');
   });
 });
