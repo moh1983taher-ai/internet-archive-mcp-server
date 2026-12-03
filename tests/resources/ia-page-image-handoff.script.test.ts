@@ -199,7 +199,8 @@ describe('ia page image handoff script', () => {
 
   it('does not send a follow-up if the host rejects the model-context update', async () => {
     const harness = createHarness();
-    harness.app.updateModelContext = async () => {
+    harness.app.updateModelContext = async (params) => {
+      harness.events.push({ type: 'updateModelContext', params });
       throw new Error('unsupported image content');
     };
 
