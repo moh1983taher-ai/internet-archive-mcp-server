@@ -119,7 +119,6 @@ describe('iaSearchBook', () => {
         },
       ],
       search_incomplete: false,
-      search_incomplete: false,
       truncated: false,
     })
       .map((block) => block.text ?? '')
@@ -132,7 +131,6 @@ describe('iaSearchBook', () => {
 
   it('reports incomplete OCR coverage without exposing volume diagnostics', () => {
     const rendered = iaSearchBook.format!({
-      identifier: 'book_identifier',
       matches: [],
       search_incomplete: true,
       truncated: false,
