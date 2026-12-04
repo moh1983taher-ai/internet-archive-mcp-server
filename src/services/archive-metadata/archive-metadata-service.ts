@@ -392,56 +392,56 @@ export class ArchiveMetadataService {
     const routingCacheHit = routing !== undefined;
     if (routing === undefined) {
       routing = await this.readMetadata(identifier, '', ctx, deadline, (raw) => {
-      if (raw.is_dark === true || (raw.metadata === undefined && raw.files === undefined)) {
-        throw itemNotFound(
-          ctx,
-          identifier,
-          `Item "${identifier}" not found in the Internet Archive or it is dark (restricted).`,
-        );
-      }
-      const host = isArchiveDataNode(raw.d1)
-        ? raw.d1
-        : isArchiveDataNode(raw.d2)
-          ? raw.d2
-          : undefined;
-      const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
-      const files = Array.isArray(raw.files) ? raw.files : [];
-      const documentNames = new Set<string>();
-      const hocrFilesByDocument = new Map<string, HocrPageFiles>();
-      for (const entry of files) {
-        if (typeof entry !== 'object' || entry === null) continue;
-        const file = entry as Record<string, unknown>;
-        if (file.private === 'true' || typeof file.name !== 'string') continue;
-        const name = file.name;
-        const match = /^(.*)_(?:djvu\.txt|abbyy\.gz)$/i.exec(name);
-        if (match?.[1]) documentNames.add(match[1]);
-        const searchTextMatch = /^(.*)_hocr_searchtext\.txt\.gz$/i.exec(name);
-        const pageIndexMatch = /^(.*)_hocr_pageindex\.json\.gz$/i.exec(name);
-        const scanDataMatch = /^(.*)_scandata\.xml$/i.exec(name);
-        const prefix = searchTextMatch?.[1] ?? pageIndexMatch?.[1] ?? scanDataMatch?.[1];
-        if (prefix) {
-          const sidecars = hocrFilesByDocument.get(prefix) ?? {};
-          if (searchTextMatch) sidecars.searchText = name;
-          if (pageIndexMatch) sidecars.pageIndex = name;
-          if (scanDataMatch) sidecars.scanData = name;
-          hocrFilesByDocument.set(prefix, sidecars);
+        if (raw.is_dark === true || (raw.metadata === undefined && raw.files === undefined)) {
+          throw itemNotFound(
+            ctx,
+            identifier,
+            `Item "${identifier}" not found in the Internet Archive or it is dark (restricted).`,
+          );
         }
-      }
+        const host = isArchiveDataNode(raw.d1)
+          ? raw.d1
+          : isArchiveDataNode(raw.d2)
+            ? raw.d2
+            : undefined;
+        const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
+        const files = Array.isArray(raw.files) ? raw.files : [];
+        const documentNames = new Set<string>();
+        const hocrFilesByDocument = new Map<string, HocrPageFiles>();
+        for (const entry of files) {
+          if (typeof entry !== 'object' || entry === null) continue;
+          const file = entry as Record<string, unknown>;
+          if (file.private === 'true' || typeof file.name !== 'string') continue;
+          const name = file.name;
+          const match = /^(.*)_(?:djvu\.txt|abbyy\.gz)$/i.exec(name);
+          if (match?.[1]) documentNames.add(match[1]);
+          const searchTextMatch = /^(.*)_hocr_searchtext\.txt\.gz$/i.exec(name);
+          const pageIndexMatch = /^(.*)_hocr_pageindex\.json\.gz$/i.exec(name);
+          const scanDataMatch = /^(.*)_scandata\.xml$/i.exec(name);
+          const prefix = searchTextMatch?.[1] ?? pageIndexMatch?.[1] ?? scanDataMatch?.[1];
+          if (prefix) {
+            const sidecars = hocrFilesByDocument.get(prefix) ?? {};
+            if (searchTextMatch) sidecars.searchText = name;
+            if (pageIndexMatch) sidecars.pageIndex = name;
+            if (scanDataMatch) sidecars.scanData = name;
+            hocrFilesByDocument.set(prefix, sidecars);
+          }
+        }
 
-      if (!host || !dir) {
-        throw serviceUnavailable(
-          'The Internet Archive Metadata API did not provide a usable data-node location.',
-          unavailable(ctx),
-        );
-      }
-      return {
-        host,
-        dir,
-        hocrFilesByDocument,
-        documents: [...documentNames].sort((a, b) =>
-          a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
-        ),
-      };
+        if (!host || !dir) {
+          throw serviceUnavailable(
+            'The Internet Archive Metadata API did not provide a usable data-node location.',
+            unavailable(ctx),
+          );
+        }
+        return {
+          host,
+          dir,
+          hocrFilesByDocument,
+          documents: [...documentNames].sort((a, b) =>
+            a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
+          ),
+        };
       });
       this.bookSearchRoutingCache.set(identifier, routing);
     }
