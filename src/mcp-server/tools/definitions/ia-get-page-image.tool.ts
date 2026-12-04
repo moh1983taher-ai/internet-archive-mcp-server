@@ -1,13 +1,12 @@
 /**
- * @fileoverview Return a direct link to one scanned Internet Archive book page.
+ * @fileoverview Construct a direct link to one scanned Internet Archive book page image.
  * @module mcp-server/tools/definitions/ia-get-page-image
  */
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
-import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
 import { requireItemReference } from '@/services/archive-metadata/item-reference.js';
-import { startCallDeadline } from '@/services/call-deadline.js';
+import { buildBookReaderPageImageUrl } from '@/services/archive-metadata/page-image.js';
 
 /** Accept only a direct BookReader page URL for the same Archive item. */
 function bookReaderPageIndex(identifier: string, pageUrl: string): number | undefined {
@@ -26,7 +25,7 @@ function bookReaderPageIndex(identifier: string, pageUrl: string): number | unde
 export const iaGetPageImage = tool('ia_get_page_image', {
   title: 'Get a Direct Link to a Scanned Book Page',
   description:
-    'Use only when the researcher explicitly asks to open or view the scanned page image. Pass the exact page_url returned by ia_search_book or ia_search_inside. The tool verifies and retrieves the BookReader JPEG, then returns a direct image_url link and the BookReader page link. It does not upload the image to ChatGPT or initiate visual reading.',
+    'Use only when the researcher explicitly asks to open or view a scanned page image. Pass the exact page_url returned by ia_search_book or ia_search_inside. The tool constructs the direct Internet Archive JPEG URL and returns it with the BookReader page link. It does not download, upload, or analyze the image.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -48,7 +47,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
   output: z.object({
     identifier: z.string().describe('Internet Archive item identifier.'),
     page_url: z.string().url().describe('Direct BookReader link to the scanned page.'),
-    image_url: z.string().url().describe('Direct URL of the retrieved page image.'),
+    image_url: z.string().url().describe('Direct URL of the page image on Internet Archive.'),
   }),
 
   errors: [
@@ -68,26 +67,9 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       severity: 'warning',
       thrownBy: 'caller',
     },
-    {
-      reason: 'item_not_found',
-      code: JsonRpcErrorCode.NotFound,
-      when: 'The Internet Archive item does not exist or is dark/restricted.',
-      recovery: 'Verify the identifier with ia_search_items or ia_get_item.',
-      severity: 'warning',
-      thrownBy: 'service',
-    },
-    {
-      reason: 'page_image_unavailable',
-      code: JsonRpcErrorCode.ServiceUnavailable,
-      when: 'The Archive did not return a valid BookReader JPEG within the request deadline or image-size limit.',
-      recovery: 'Retry later or open the BookReader page_url directly.',
-      severity: 'warning',
-      thrownBy: 'service',
-    },
   ],
 
   async handler(input, ctx) {
-    const deadline = startCallDeadline(ctx.signal);
     const item = requireItemReference(input.identifier, ctx);
     const pageIndex = bookReaderPageIndex(item.identifier, input.page_url);
     if (pageIndex === undefined) {
@@ -96,28 +78,19 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       );
     }
 
-    const result = await getArchiveMetadataService().getPageImage(
-      item.identifier,
-      item.identifier,
-      pageIndex,
-      pageIndex,
-      'bookreader',
-      input.bookreader_size,
-      ctx,
-      deadline,
-    );
-
     const pageUrl = `https://archive.org/details/${encodeURIComponent(item.identifier)}/page/n${pageIndex}/mode/1up`;
-    ctx.log.info('Internet Archive page-image link retrieved', {
+    const imageUrl = buildBookReaderPageImageUrl(item.identifier, pageIndex, input.bookreader_size);
+
+    ctx.log.info('Internet Archive page-image link constructed', {
       identifier: item.identifier,
       bookReaderPageIndex: pageIndex,
-      sizeInBytes: result.sizeInBytes,
+      size: input.bookreader_size,
     });
 
     return {
       identifier: item.identifier,
       page_url: pageUrl,
-      image_url: result.url,
+      image_url: imageUrl,
     };
   },
 
