@@ -1,0 +1,97 @@
+/**
+ * @fileoverview Verifies page resolution through Archive hOCR text offsets and page index sidecars.
+ * @module tests/services/archive-metadata-search-book-hocr.test
+ */
+
+import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
+import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
+import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fetchWithTimeout = vi.fn();
+
+vi.mock('@cyanheads/mcp-ts-core/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@cyanheads/mcp-ts-core/utils')>();
+  return {
+    ...actual,
+    fetchWithTimeout: (...args: Parameters<typeof fetchWithTimeout>) => fetchWithTimeout(...args),
+    withRetry: <T>(fn: (attempt: { signal: AbortSignal }) => Promise<T>): Promise<T> =>
+      fn({ signal: new AbortController().signal }),
+  };
+});
+
+import { ArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
+import { startCallDeadline } from '@/services/call-deadline.js';
+
+const textResponse = (body: string): Response => new Response(body);
+const gzipResponse = async (body: string): Promise<Response> => {
+  const compressed = new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Response(compressed);
+};
+const buildService = (): ArchiveMetadataService =>
+  new ArchiveMetadataService({ mcpServerVersion: '0.0.0-test' } as AppConfig, {} as StorageService);
+const deadline = () => startCallDeadline(new AbortController().signal);
+
+describe('ArchiveMetadataService hOCR page-index resolution', () => {
+  beforeEach(() => fetchWithTimeout.mockReset());
+
+  it('maps the passage offset to the right scan leaf and constructs a volume-specific BookReader URL', async () => {
+    const searchText = 'مقدمة قصيرة. ثم: ومنها أن الوتر واجب عند أبي حنيفة. خاتمة.';
+    const passageOffset = searchText.indexOf('ومنها');
+    const pageIndex = JSON.stringify([[0, passageOffset], [passageOffset, searchText.length]]);
+
+    fetchWithTimeout.mockImplementation(async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname === '/metadata/book_identifier') {
+        return textResponse(JSON.stringify({
+          d1: 'ia800204.us.archive.org',
+          dir: '/27/items/book_identifier',
+          metadata: { title: 'Test book' },
+          files: [
+            { name: 'volume 2_djvu.txt', format: 'DjVuTXT' },
+            { name: 'volume 2_hocr_searchtext.txt.gz', format: 'OCR Search Text' },
+            { name: 'volume 2_hocr_pageindex.json.gz', format: 'OCR Page Index' },
+            { name: 'volume 2_scandata.xml', format: 'Scandata' },
+          ],
+        }));
+      }
+      if (url.pathname === '/fulltext/inside.php') {
+        const inside = {
+          matches: [{
+            text: 'OCR passage {{{الوتر واجب}}}',
+            par: [{ page: 0, boxes: [] }],
+          }],
+        };
+        return textResponse('iaCallback(' + JSON.stringify(inside) + ');');
+      }
+      if (url.pathname.endsWith('_hocr_searchtext.txt.gz')) return gzipResponse(searchText);
+      if (url.pathname.endsWith('_hocr_pageindex.json.gz')) return gzipResponse(pageIndex);
+      if (url.pathname.endsWith('_scandata.xml')) {
+        return textResponse('<book><pageData>' +
+          '<page leafNum="0"><pageNumber></pageNumber></page>' +
+          '<page leafNum="1"><pageNumber>313</pageNumber></page>' +
+          '</pageData></book>');
+      }
+      throw new Error('Unexpected request: ' + input);
+    });
+
+    const result = await buildService().searchInsideBook(
+      'book_identifier',
+      ['الوتر واجب'],
+      20,
+      10,
+      createMockContext(),
+      deadline(),
+    );
+
+    expect(result.matches).toHaveLength(1);
+    expect(result.matches[0].doc).toBe('volume 2');
+    expect(result.matches[0].pages[0]).toMatchObject({
+      page: 1,
+      pageIndexSource: 'hocr_pageindex',
+      bookReaderIndex: 1,
+      printedPageNumber: '313',
+      pageUrl: 'https://archive.org/details/book_identifier/volume%202/page/n1/mode/1up',
+    });
+  });
+});

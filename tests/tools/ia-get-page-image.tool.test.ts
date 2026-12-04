@@ -39,8 +39,23 @@ describe('iaGetPageImage', () => {
       .map((block) => block.text)
       .join('\n');
     expect(text).toContain(`[فتح الصورة مباشرة](${imageUrl})`);
-    expect(text).toContain(`[فتح الصفحة في العارض](${pageUrl})`);
+    expect(text).toContain(`[فتح الصفحة المطلوبة مباشرة](${pageUrl})`);
     expect(result.content.some((block) => block.type === 'image')).toBe(false);
+  });
+
+  it('accepts and preserves a volume-specific BookReader page URL', async () => {
+    const volumePageUrl =
+      'https://archive.org/details/book_identifier/volume%202/page/n162/mode/1up';
+    const result = await iaGetPageImage.handler(
+      iaGetPageImage.input.parse({
+        identifier: 'book_identifier',
+        page_url: volumePageUrl,
+      }),
+      createMockContext(),
+    );
+
+    expect(result.page_url).toBe(volumePageUrl);
+    expect(result.image_url).toBe(imageUrl);
   });
 
   it('rejects a page URL from another item or an untrusted host', async () => {

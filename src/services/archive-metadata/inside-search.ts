@@ -260,6 +260,7 @@ export function findHocrLeafNumbers(
   searchText: string,
   pageRanges: HocrPageRange[],
   candidates: string[],
+  expectedPageCount?: number,
 ): number[] {
   const source = normalizeSearchText(searchText);
   for (const candidate of candidates) {
@@ -275,7 +276,9 @@ export function findHocrLeafNumbers(
       }
       offset = source.text.indexOf(needle, offset + Math.max(1, needle.length));
     }
-    if (found.size > 0) return [...found].sort((a, b) => a - b);
+    if (found.size > 0 && (expectedPageCount === undefined || found.size === expectedPageCount)) {
+      return [...found].sort((a, b) => a - b);
+    }
   }
   return [];
 }
@@ -290,7 +293,7 @@ export function attachHocrPageIndexes(
   return {
     ...response,
     matches: response.matches.map((match) => {
-      const leaves = findHocrLeafNumbers(searchText, pageRanges, [match.text, query]);
+      const leaves = findHocrLeafNumbers(searchText, pageRanges, [match.text, query], match.pages.length);
       if (leaves.length !== match.pages.length) {
         return { ...match, pages: match.pages.map((page) => ({ ...page, pageIndexSource: 'inside_api' as const })) };
       }

@@ -16,9 +16,13 @@ function bookReaderPageIndex(identifier: string, pageUrl: string): number | unde
   try {
     const url = new URL(pageUrl);
     if (url.protocol !== 'https:' || url.hostname !== 'archive.org') return undefined;
-    const match = /^\/details\/([^/]+)\/page\/n(\d+)\/mode\/1up\/?$/.exec(url.pathname);
+    const match = /^\/details\/([^/]+)(?:\/([^/]+))?\/page\/n(\d+)\/mode\/1up\/?$/.exec(url.pathname);
     if (!match || decodeURIComponent(match[1] ?? '') !== identifier) return undefined;
-    const index = Number(match[2]);
+    if (match[2]) {
+      const documentPrefix = decodeURIComponent(match[2]);
+      if (!documentPrefix || documentPrefix.includes('/')) return undefined;
+    }
+    const index = Number(match[3]);
     return Number.isSafeInteger(index) && index >= 0 ? index : undefined;
   } catch {
     return undefined;
@@ -80,7 +84,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       );
     }
 
-    const pageUrl = `https://archive.org/details/${encodeURIComponent(item.identifier)}/page/n${pageIndex}/mode/1up`;
+    const pageUrl = input.page_url;
     const imageUrl = buildBookReaderPageImageUrl(item.identifier, pageIndex, input.bookreader_size);
 
     ctx.log.info('Internet Archive page-image link constructed', {
