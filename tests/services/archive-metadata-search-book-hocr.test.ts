@@ -3,6 +3,7 @@
  * @module tests/services/archive-metadata-search-book-hocr.test
  */
 
+import { gzipSync } from 'node:zlib';
 import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
 import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
 import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
@@ -24,10 +25,7 @@ import { ArchiveMetadataService } from '@/services/archive-metadata/archive-meta
 import { startCallDeadline } from '@/services/call-deadline.js';
 
 const response = (body: string): Response => new Response(body);
-const gzipResponse = async (body: string): Promise<Response> => {
-  const compressed = new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'));
-  return new Response(compressed);
-};
+const gzipResponse = (body: string): Response => new Response(gzipSync(body));
 const buildService = (): ArchiveMetadataService =>
   new ArchiveMetadataService({ mcpServerVersion: '0.0.0-test' } as AppConfig, {} as StorageService);
 const deadline = () => startCallDeadline(new AbortController().signal);
@@ -61,8 +59,8 @@ describe('ArchiveMetadataService hOCR page-index resolution', () => {
     fetchWithTimeout
       .mockResolvedValueOnce(response(JSON.stringify(metadata)))
       .mockResolvedValueOnce(response('iaCallback(' + JSON.stringify(inside) + ');'))
-      .mockResolvedValueOnce(await gzipResponse(searchText))
-      .mockResolvedValueOnce(await gzipResponse(pageIndex))
+      .mockResolvedValueOnce(gzipResponse(searchText))
+      .mockResolvedValueOnce(gzipResponse(pageIndex))
       .mockResolvedValueOnce(response(
         '<book><pageData>' +
         '<page leafNum="0"><pageNumber></pageNumber></page>' +
