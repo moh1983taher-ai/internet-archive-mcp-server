@@ -93,10 +93,10 @@ class BoundedTtlCache<T> {
 }
 
 interface BookSearchRouting {
-  host: string;
   dir: string;
-  hocrFilesByDocument: Map<string, HocrPageFiles>;
   documents: string[];
+  hocrFilesByDocument: Map<string, HocrPageFiles>;
+  host: string;
 }
 
 const BOOK_SEARCH_CACHE_TTL_MS = 15 * 60 * 1_000;
@@ -306,9 +306,10 @@ export class ArchiveMetadataService {
     BOOK_SEARCH_CACHE_TTL_MS,
     12,
   );
-  private readonly scanPageMapCache = new BoundedTtlCache<
-    ReturnType<typeof parseScanDataPageMap>
-  >(BOOK_SEARCH_CACHE_TTL_MS, 32);
+  private readonly scanPageMapCache = new BoundedTtlCache<ReturnType<typeof parseScanDataPageMap>>(
+    BOOK_SEARCH_CACHE_TTL_MS,
+    32,
+  );
 
   constructor(config: AppConfig, _storage: StorageService) {
     this.headers = { 'User-Agent': getUserAgent(config.mcpServerVersion) };
@@ -564,7 +565,8 @@ export class ArchiveMetadataService {
             const hocr = await this.readHocrPageIndex(identifier, sidecars, ctx, deadline);
             if (hocr) hocrByDocument.set(doc, hocr);
           } catch (err) {
-            if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+            if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError'))
+              throw err;
             ctx.log.warning('Could not resolve OCR matches against the hOCR page index', {
               identifier,
               doc,
@@ -582,7 +584,8 @@ export class ArchiveMetadataService {
             );
             if (pageMap) scanPageMapsByDocument.set(doc, pageMap);
           } catch (err) {
-            if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+            if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError'))
+              throw err;
             ctx.log.warning('Could not resolve book-search leaves against volume scandata', {
               identifier,
               doc,
