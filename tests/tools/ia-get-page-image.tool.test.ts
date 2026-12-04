@@ -1,13 +1,9 @@
 /**
- * @fileoverview Tests for the MCP page-image tool and its binary image content block.
+ * @fileoverview Tests for the opt-in page-image link tool.
  * @module tests/tools/ia-get-page-image.tool.test
  */
 
-import {
-  createMockContext,
-  getContentBlocks,
-  runToolContract,
-} from '@cyanheads/mcp-ts-core/testing';
+import { createMockContext, getContentBlocks, runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { iaGetPageImage } from '@/mcp-server/tools/definitions/ia-get-page-image.tool.js';
 
@@ -18,110 +14,84 @@ vi.mock('@/services/archive-metadata/archive-metadata-service.js', () => ({
 import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
 
 const mockService = { getPageImage: vi.fn() };
-const sampleImage = {
-  base64: '/9j/2Q==',
-  mimeType: 'image/jpeg' as const,
-  sizeInBytes: 4,
-  source: 'jp2' as const,
-  url: 'https://archive.org/download/book_identifier/page-image.jpg',
-  width: 1389,
-  height: 1963,
-};
+const pageUrl = 'https://archive.org/details/book_identifier/page/n162/mode/1up';
+const imageUrl = 'https://archive.org/download/book_identifier/page/n162_large.jpg';
 
 beforeEach(() => {
   vi.clearAllMocks();
   (getArchiveMetadataService as ReturnType<typeof vi.fn>).mockReturnValue(mockService);
-  mockService.getPageImage.mockResolvedValue(sampleImage);
+  mockService.getPageImage.mockResolvedValue({
+    base64: '/9j/2Q==',
+    mimeType: 'image/jpeg',
+    sizeInBytes: 4,
+    source: 'bookreader',
+    url: imageUrl,
+    width: 1389,
+    height: 1963,
+  });
 });
 
 describe('iaGetPageImage', () => {
-  it('emits the scanned page as an MCP image content block, not structured base64', async () => {
+  it('retrieves the exact page image and returns its direct URL without attaching image bytes', async () => {
     const ctx = createMockContext({ errors: iaGetPageImage.errors });
     const result = await iaGetPageImage.handler(
       iaGetPageImage.input.parse({
         identifier: 'book_identifier',
-        doc: 'Book Title',
-        scan_leaf_number: 162,
-        bookreader_page_index: 162,
+        page_url: pageUrl,
       }),
       ctx,
     );
 
     expect(mockService.getPageImage).toHaveBeenCalledWith(
       'book_identifier',
-      'Book Title',
+      'book_identifier',
       162,
       162,
-      'auto',
+      'bookreader',
       'large',
       ctx,
       expect.objectContaining({ budgetSeconds: 55 }),
     );
-    expect(getContentBlocks(ctx)).toEqual([
-      { type: 'image', data: '/9j/2Q==', mimeType: 'image/jpeg' },
-    ]);
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       identifier: 'book_identifier',
-      scan_leaf_number: 162,
-      image_source: 'jp2',
-      mime_type: 'image/jpeg',
-      size_bytes: 4,
-      image_width: 1389,
-      image_height: 1963,
+      page_url: pageUrl,
+      image_url: imageUrl,
     });
-    expect(JSON.stringify(result)).not.toContain('/9j/2Q==');
+    expect(getContentBlocks(ctx).some((block) => block.type === 'image')).toBe(false);
   });
 
-  it('passes the complete tool contract with an image block', async () => {
+  it('passes the complete tool contract and returns a direct image link', async () => {
     const result = await runToolContract(iaGetPageImage, {
       identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
+      page_url: pageUrl,
     });
 
     expect(result.isError).toBeFalsy();
-    expect(result.content.some((block) => block.type === 'image')).toBe(true);
-    expect(result.content.some((block) => block.type === 'text')).toBe(true);
-    expect(result.structuredContent).not.toHaveProperty('base64');
+    const text = result.content
+      .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+      .map((block) => block.text)
+      .join('\n');
+    expect(text).toContain(`[فتح الصورة مباشرة](${imageUrl})`);
+    expect(text).toContain(`[فتح الصفحة في العارض](${pageUrl})`);
+    expect(result.content.some((block) => block.type === 'image')).toBe(false);
   });
 
-  it('describes the ChatGPT file-upload and imageIds handoff', () => {
-    expect(iaGetPageImage.description).toContain('window.openai.uploadFile');
-    expect(iaGetPageImage.description).toContain('widgetState.imageIds');
-    expect(iaGetPageImage.description).toContain('sendFollowUpMessage');
+  it('rejects a page URL from another item or an untrusted host', async () => {
+    const ctx = createMockContext({ errors: iaGetPageImage.errors });
+    await expect(
+      iaGetPageImage.handler(
+        iaGetPageImage.input.parse({
+          identifier: 'book_identifier',
+          page_url: 'https://example.com/details/book_identifier/page/n162/mode/1up',
+        }),
+        ctx,
+      ),
+    ).rejects.toThrow('exact BookReader page URL');
   });
 
-  it('registers a versioned linked MCP App resource for the ChatGPT image handoff UI', () => {
-    expect(iaGetPageImage._meta).toMatchObject({
-      ui: { resourceUri: 'ui://internet-archive/page-image-v2.html' },
-      'ui/resourceUri': 'ui://internet-archive/page-image-v2.html',
-    });
-  });
-
-  it('formats structured metadata first for the linked image UI', async () => {
-    const result = await runToolContract(iaGetPageImage, {
-      identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
-      bookreader_page_index: 162,
-    });
-
-    const textBlocks = result.content.filter(
-      (block): block is { type: 'text'; text: string } => block.type === 'text',
-    );
-    expect(textBlocks).toHaveLength(2);
-    expect(JSON.parse(textBlocks[0].text)).toMatchObject({
-      identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
-      bookreader_page_index: 162,
-      image_source: 'jp2',
-      mime_type: 'image/jpeg',
-    });
-    expect(textBlocks[1].text).toContain('Image URL');
-    expect(result.content[0]).toMatchObject({
-      type: 'image',
-      mimeType: 'image/jpeg',
-    });
+  it('does not upload the page image or trigger automatic visual reading', () => {
+    expect(iaGetPageImage.description).toContain('explicitly asks');
+    expect(iaGetPageImage.description).toContain('does not upload the image');
+    expect(iaGetPageImage.description).not.toContain('sendFollowUpMessage');
   });
 });
