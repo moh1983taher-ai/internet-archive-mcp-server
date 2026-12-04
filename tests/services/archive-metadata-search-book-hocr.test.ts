@@ -36,12 +36,17 @@ describe('ArchiveMetadataService hOCR page-index resolution', () => {
   it('maps the passage offset to the right scan leaf and constructs a volume-specific BookReader URL', async () => {
     const searchText = 'مقدمة قصيرة. ثم: ومنها أن الوتر واجب عند أبي حنيفة. خاتمة.';
     const passageOffset = searchText.indexOf('ومنها');
-    const pageIndex = JSON.stringify([[0, passageOffset], [passageOffset, searchText.length]]);
+    const pageIndex = JSON.stringify([
+      [0, passageOffset],
+      [passageOffset, searchText.length],
+    ]);
     const inside = {
-      matches: [{
-        text: 'OCR passage {{{الوتر واجب}}}',
-        par: [{ page: 0, boxes: [] }],
-      }],
+      matches: [
+        {
+          text: 'OCR passage {{{الوتر واجب}}}',
+          par: [{ page: 0, boxes: [] }],
+        },
+      ],
     };
     const metadata = {
       d1: 'ia800204.us.archive.org',
@@ -58,15 +63,17 @@ describe('ArchiveMetadataService hOCR page-index resolution', () => {
 
     fetchWithTimeout
       .mockResolvedValueOnce(response(JSON.stringify(metadata)))
-      .mockResolvedValueOnce(response('iaCallback(' + JSON.stringify(inside) + ');'))
+      .mockResolvedValueOnce(response(`iaCallback(${JSON.stringify(inside)});`))
       .mockResolvedValueOnce(gzipResponse(searchText))
       .mockResolvedValueOnce(gzipResponse(pageIndex))
-      .mockResolvedValueOnce(response(
-        '<book><pageData>' +
-        '<page leafNum="0"><pageNumber></pageNumber></page>' +
-        '<page leafNum="1"><pageNumber>313</pageNumber></page>' +
-        '</pageData></book>',
-      ));
+      .mockResolvedValueOnce(
+        response(
+          '<book><pageData>' +
+            '<page leafNum="0"><pageNumber></pageNumber></page>' +
+            '<page leafNum="1"><pageNumber>313</pageNumber></page>' +
+            '</pageData></book>',
+        ),
+      );
 
     const result = await buildService().searchInsideBook(
       'book_identifier',

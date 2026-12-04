@@ -55,14 +55,14 @@ import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-pag
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
 interface HocrPageFiles {
-  searchText?: string;
   pageIndex?: string;
   scanData?: string;
+  searchText?: string;
 }
 
 interface HocrPageIndexData {
-  searchText: string;
   pageRanges: ReturnType<typeof parseHocrPageIndex>;
+  searchText: string;
 }
 
 /** Cursor lifetime in seconds; records contain identity and decoder positions, never text. */
@@ -304,7 +304,9 @@ export class ArchiveMetadataService {
         headers: this.headers,
         signal: ctx.signal,
       });
-      if (!response.ok || !response.body) throw new Error(`Archive did not return hOCR sidecar ${file}.`);
+      if (!response.ok || !response.body) {
+        throw new Error(`Archive did not return hOCR sidecar ${file}.`);
+      }
       return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text();
     };
     const [searchText, pageIndexJson] = await Promise.all([
@@ -458,11 +460,13 @@ export class ArchiveMetadataService {
     await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, () => worker()));
     if (ctx.signal.aborted) throw ctx.signal.reason;
 
-    const documentsWithMatches = [...new Set(
-      taskResults.flatMap((entry) =>
-        entry && 'response' in entry && entry.response.matches.length > 0 ? [entry.doc] : [],
+    const documentsWithMatches = [
+      ...new Set(
+        taskResults.flatMap((entry) =>
+          entry && 'response' in entry && entry.response.matches.length > 0 ? [entry.doc] : [],
+        ),
       ),
-    )];
+    ];
     const hocrByDocument = new Map<string, HocrPageIndexData>();
     const scanPageMapsByDocument = new Map<string, ReturnType<typeof parseScanDataPageMap>>();
     let nextDocumentIndex = 0;

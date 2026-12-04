@@ -16,10 +16,10 @@ export interface InsideSearchPage {
   boxes: InsidePageBox[];
   page: number;
   pageHeight?: number;
-  /** Exact BookReader page URL, based on the accessible index rather than a guessed page label. */
-  pageUrl?: string;
   /** How the scan leaf was determined. */
   pageIndexSource?: 'hocr_pageindex' | 'inside_api';
+  /** Exact BookReader page URL, based on the accessible index rather than a guessed page label. */
+  pageUrl?: string;
   pageWidth?: number;
   /** Printed page label stored in scandata.xml; it may be absent or non-numeric. */
   printedPageNumber?: string;
@@ -187,8 +187,8 @@ export function parseScanDataPageMap(xml: string): Map<number, ScanPageReference
 
 /** Character interval for one scanned leaf in hocr_searchtext.txt. End is exclusive. */
 export interface HocrPageRange {
-  start: number;
   end: number;
+  start: number;
 }
 
 /** Parse Archive's hocr_pageindex JSON, normally an array of [start, end] text offsets. */
@@ -196,15 +196,18 @@ export function parseHocrPageIndex(json: string): HocrPageRange[] {
   const parsed: unknown = JSON.parse(json);
   const root = Array.isArray(parsed)
     ? parsed
-    : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as Record<string, unknown>).pages)
+    : typeof parsed === 'object' &&
+        parsed !== null &&
+        Array.isArray((parsed as Record<string, unknown>).pages)
       ? (parsed as Record<string, unknown>).pages
       : undefined;
   if (!Array.isArray(root)) throw new TypeError('The hOCR page index is not an array.');
 
   return root.map((entry): HocrPageRange => {
-    const record = typeof entry === 'object' && entry !== null && !Array.isArray(entry)
-      ? (entry as Record<string, unknown>)
-      : undefined;
+    const record =
+      typeof entry === 'object' && entry !== null && !Array.isArray(entry)
+        ? (entry as Record<string, unknown>)
+        : undefined;
     const start = Array.isArray(entry) ? Number(entry[0]) : Number(record?.start ?? record?.from);
     const end = Array.isArray(entry) ? Number(entry[1]) : Number(record?.end ?? record?.to);
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) {
@@ -271,7 +274,9 @@ export function findHocrLeafNumbers(
     while (offset >= 0) {
       const originalOffset = source.offsets[offset];
       if (originalOffset !== undefined) {
-        const leaf = pageRanges.findIndex((range) => range.start <= originalOffset && originalOffset < range.end);
+        const leaf = pageRanges.findIndex(
+          (range) => range.start <= originalOffset && originalOffset < range.end,
+        );
         if (leaf >= 0) found.add(leaf);
       }
       offset = source.text.indexOf(needle, offset + Math.max(1, needle.length));
@@ -293,9 +298,17 @@ export function attachHocrPageIndexes(
   return {
     ...response,
     matches: response.matches.map((match) => {
-      const leaves = findHocrLeafNumbers(searchText, pageRanges, [match.text, query], match.pages.length);
+      const leaves = findHocrLeafNumbers(
+        searchText,
+        pageRanges,
+        [match.text, query],
+        match.pages.length,
+      );
       if (leaves.length !== match.pages.length) {
-        return { ...match, pages: match.pages.map((page) => ({ ...page, pageIndexSource: 'inside_api' as const })) };
+        return {
+          ...match,
+          pages: match.pages.map((page) => ({ ...page, pageIndexSource: 'inside_api' as const })),
+        };
       }
       return {
         ...match,

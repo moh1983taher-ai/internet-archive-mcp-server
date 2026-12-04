@@ -16,7 +16,9 @@ function bookReaderPageIndex(identifier: string, pageUrl: string): number | unde
   try {
     const url = new URL(pageUrl);
     if (url.protocol !== 'https:' || url.hostname !== 'archive.org') return undefined;
-    const match = /^\/details\/([^/]+)(?:\/([^/]+))?\/page\/n(\d+)\/mode\/1up\/?$/.exec(url.pathname);
+    const match = /^\/details\/([^/]+)(?:\/([^/]+))?\/page\/n(\d+)\/mode\/1up\/?$/.exec(
+      url.pathname,
+    );
     if (!match || decodeURIComponent(match[1] ?? '') !== identifier) return undefined;
     if (match[2]) {
       const documentPrefix = decodeURIComponent(match[2]);
@@ -43,7 +45,9 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       .describe('Internet Archive item identifier or an archive.org item URL.'),
     page_url: z
       .string()
-      .describe('Exact HTTPS page_url returned by the book search tool, on archive.org, for the same item identifier. It opens the scanned page directly in BookReader.'),
+      .describe(
+        'Exact HTTPS page_url returned by the book search tool, on archive.org, for the same item identifier. It opens the scanned page directly in BookReader.',
+      ),
     bookreader_size: z
       .enum(['small', 'medium', 'large'])
       .default('large')
@@ -52,8 +56,16 @@ export const iaGetPageImage = tool('ia_get_page_image', {
 
   output: z.object({
     identifier: z.string().describe('Internet Archive item identifier.'),
-    page_url: z.string().describe('Direct HTTPS link that opens the exact scanned page immediately in Internet Archive BookReader, where the page text can be read.'),
-    image_url: z.string().describe('Direct HTTPS URL of the standalone JPEG image file for this page; this is the image file, not the BookReader page-navigation link.'),
+    page_url: z
+      .string()
+      .describe(
+        'Direct HTTPS link that opens the exact scanned page immediately in Internet Archive BookReader, where the page text can be read.',
+      ),
+    image_url: z
+      .string()
+      .describe(
+        'Direct HTTPS URL of the standalone JPEG image file for this page; this is the image file, not the BookReader page-navigation link.',
+      ),
   }),
 
   errors: [

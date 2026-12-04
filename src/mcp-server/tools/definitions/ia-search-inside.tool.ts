@@ -24,11 +24,15 @@ const insideSearchPageSchema = z
       .int()
       .nonnegative()
       .optional()
-      .describe('Sequential scan-leaf number, returned as a provisional page number that must be checked against the printed page.'),
+      .describe(
+        'Sequential scan-leaf number, returned as a provisional page number that must be checked against the printed page.',
+      ),
     page_index_source: z
       .enum(['hocr_pageindex', 'inside_api'])
       .optional()
-      .describe('Whether the scan leaf was mapped from hOCR text offsets or retained from Search Inside.'),
+      .describe(
+        'Whether the scan leaf was mapped from hOCR text offsets or retained from Search Inside.',
+      ),
     printed_page_number: z
       .string()
       .optional()
@@ -38,7 +42,9 @@ const insideSearchPageSchema = z
     page_url: z
       .string()
       .optional()
-      .describe('Direct link to the exact Internet Archive BookReader page containing the OCR match. Opening this link navigates immediately to that scanned page, rather than opening the general book view.'),
+      .describe(
+        'Direct link to the exact Internet Archive BookReader page containing the OCR match. Opening this link navigates immediately to that scanned page, rather than opening the general book view.',
+      ),
   })
   .describe('Exact page location for one matching OCR passage.');
 
@@ -187,19 +193,24 @@ export const iaSearchInside = tool('ia_search_inside', {
           const number = String(page.scan_leaf_number);
           lines.push(`**رقم الصفحة (وفق التسلسل):** ${number}`);
         } else if (page.printed_page_number) {
-          lines.push(`**رقم الصفحة المسجل في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`);
+          lines.push(
+            `**رقم الصفحة المسجل في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`,
+          );
         } else {
           lines.push('**رقم الصفحة:** لم يُحدَّد.');
         }
 
         if (page.page_index_source !== undefined) {
-          const sourceLabel = page.page_index_source === 'hocr_pageindex'
-            ? 'مطابقة موضع النص مع فهرس الصفحات'
-            : 'رقم الورقة الذي أعادته خدمة البحث داخل الأرشيف';
+          const sourceLabel =
+            page.page_index_source === 'hocr_pageindex'
+              ? 'مطابقة موضع النص مع فهرس الصفحات'
+              : 'رقم الورقة الذي أعادته خدمة البحث داخل الأرشيف';
           lines.push(`**مصدر تحديد موضع الورقة (page_index_source):** ${sourceLabel}.`);
         }
         if (page.printed_page_number && page.scan_leaf_number !== undefined) {
-          lines.push(`**للمقارنة، رقم الصفحة في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`);
+          lines.push(
+            `**للمقارنة، رقم الصفحة في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`,
+          );
         }
         lines.push(
           '_تنبيه: الرقم التسلسلي رقم مبدئي للصفحة، ويجب التأكد من مطابقته للرقم المطبوع في صورة الورقة._',
