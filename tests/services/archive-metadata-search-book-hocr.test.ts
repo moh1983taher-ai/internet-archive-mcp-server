@@ -23,7 +23,7 @@ vi.mock('@cyanheads/mcp-ts-core/utils', async (importOriginal) => {
 import { ArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
 import { startCallDeadline } from '@/services/call-deadline.js';
 
-const textResponse = (body: string): Response => new Response(body);
+const response = (body: string): Response => new Response(body);
 const gzipResponse = async (body: string): Promise<Response> => {
   const compressed = new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'));
   return new Response(compressed);
@@ -39,42 +39,36 @@ describe('ArchiveMetadataService hOCR page-index resolution', () => {
     const searchText = 'مقدمة قصيرة. ثم: ومنها أن الوتر واجب عند أبي حنيفة. خاتمة.';
     const passageOffset = searchText.indexOf('ومنها');
     const pageIndex = JSON.stringify([[0, passageOffset], [passageOffset, searchText.length]]);
+    const inside = {
+      matches: [{
+        text: 'OCR passage {{{الوتر واجب}}}',
+        par: [{ page: 0, boxes: [] }],
+      }],
+    };
+    const metadata = {
+      d1: 'ia800204.us.archive.org',
+      dir: '/27/items/book_identifier',
+      metadata: { title: 'Test book' },
+      files: [
+        { name: 'volume 2_djvu.txt', format: 'DjVuTXT' },
+        { name: 'volume 2_hocr_searchtext.txt.gz', format: 'OCR Search Text' },
+        { name: 'volume 2_hocr_pageindex.json.gz', format: 'OCR Page Index' },
+        { name: 'volume 1_scandata.xml', format: 'Scandata' },
+        { name: 'volume 2_scandata.xml', format: 'Scandata' },
+      ],
+    };
 
-    fetchWithTimeout.mockImplementation(async (input: string) => {
-      const url = new URL(input);
-      if (url.pathname === '/metadata/book_identifier') {
-        return textResponse(JSON.stringify({
-          d1: 'ia800204.us.archive.org',
-          dir: '/27/items/book_identifier',
-          metadata: { title: 'Test book' },
-          files: [
-            { name: 'volume 2_djvu.txt', format: 'DjVuTXT' },
-            { name: 'volume 2_hocr_searchtext.txt.gz', format: 'OCR Search Text' },
-            { name: 'volume 2_hocr_pageindex.json.gz', format: 'OCR Page Index' },
-            { name: 'volume 1_scandata.xml', format: 'Scandata' },
-            { name: 'volume 2_scandata.xml', format: 'Scandata' },
-          ],
-        }));
-      }
-      if (url.pathname === '/fulltext/inside.php') {
-        const inside = {
-          matches: [{
-            text: 'OCR passage {{{الوتر واجب}}}',
-            par: [{ page: 0, boxes: [] }],
-          }],
-        };
-        return textResponse('iaCallback(' + JSON.stringify(inside) + ');');
-      }
-      if (url.pathname.endsWith('_hocr_searchtext.txt.gz')) return gzipResponse(searchText);
-      if (url.pathname.endsWith('_hocr_pageindex.json.gz')) return gzipResponse(pageIndex);
-      if (url.pathname.endsWith('_scandata.xml')) {
-        return textResponse('<book><pageData>' +
-          '<page leafNum="0"><pageNumber></pageNumber></page>' +
-          '<page leafNum="1"><pageNumber>313</pageNumber></page>' +
-          '</pageData></book>');
-      }
-      throw new Error('Unexpected request: ' + input);
-    });
+    fetchWithTimeout
+      .mockResolvedValueOnce(response(JSON.stringify(metadata)))
+      .mockResolvedValueOnce(response('iaCallback(' + JSON.stringify(inside) + ');'))
+      .mockResolvedValueOnce(await gzipResponse(searchText))
+      .mockResolvedValueOnce(await gzipResponse(pageIndex))
+      .mockResolvedValueOnce(response(
+        '<book><pageData>' +
+        '<page leafNum="0"><pageNumber></pageNumber></page>' +
+        '<page leafNum="1"><pageNumber>313</pageNumber></page>' +
+        '</pageData></book>',
+      ));
 
     const result = await buildService().searchInsideBook(
       'book_identifier',
@@ -84,6 +78,16 @@ describe('ArchiveMetadataService hOCR page-index resolution', () => {
       createMockContext(),
       deadline(),
     );
+
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(5);
+    const requestUrls = fetchWithTimeout.mock.calls.map(([url]) => String(url));
+    expect(requestUrls).toEqual([
+      'https://archive.org/metadata/book_identifier',
+      expect.stringContaining('/fulltext/inside.php?'),
+      'https://archive.org/download/book_identifier/volume%202_hocr_searchtext.txt.gz',
+      'https://archive.org/download/book_identifier/volume%202_hocr_pageindex.json.gz',
+      'https://archive.org/download/book_identifier/volume%202_scandata.xml',
+    ]);
 
     expect(result.matches).toHaveLength(1);
     expect(result.matches[0].doc).toBe('volume 2');
