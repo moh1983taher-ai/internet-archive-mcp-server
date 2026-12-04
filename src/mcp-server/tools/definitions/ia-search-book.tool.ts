@@ -205,6 +205,6 @@ export const iaSearchBook = tool('ia_search_book', {
       `**هل البحث غير مكتمل؟** ${result.search_incomplete}؛ **هل توجد نتائج إضافية؟** ${result.truncated}.`,
     );
 
-    return [{ type: 'text', text: lines.join('\\n') }];
+    return [{ type: 'text', text: lines.join('\n') }];
   },
 });
