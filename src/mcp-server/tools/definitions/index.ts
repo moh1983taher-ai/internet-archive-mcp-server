@@ -3,11 +3,9 @@
  * @module mcp-server/tools/definitions/index
  */
 
-export { iaFindSnapshots } from './ia-find-snapshots.tool.js';
-export { iaGetItem } from './ia-get-item.tool.js';
-export { iaGetPageImage } from './ia-get-page-image.tool.js';
-export { iaGetSnapshot } from './ia-get-snapshot.tool.js';
-export { iaGetText } from './ia-get-text.tool.js';
 export { iaSearchBook } from './ia-search-book.tool.js';
-export { iaSearchInside } from './ia-search-inside.tool.js';
 export { iaSearchItems } from './ia-search-items.tool.js';
+export { iaGetItem } from './ia-get-item.tool.js';
+export { iaGetText } from './ia-get-text.tool.js';
+export { iaFindSnapshots } from './ia-find-snapshots.tool.js';
+export { iaGetSnapshot } from './ia-get-snapshot.tool.js';

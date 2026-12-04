@@ -15,7 +15,7 @@ import {
   timeout,
 } from '@cyanheads/mcp-ts-core/errors';
 import type { StorageService } from '@cyanheads/mcp-ts-core/storage';
-import { arrayBufferToBase64, fetchWithTimeout, withRetry } from '@cyanheads/mcp-ts-core/utils';
+import { fetchWithTimeout, withRetry } from '@cyanheads/mcp-ts-core/utils';
 import { getUserAgent } from '@/config/server-config.js';
 import type { CallDeadline } from '../call-deadline.js';
 import { descriptionToText } from '../html-text.js';
@@ -41,16 +41,6 @@ import {
   parseInsideSearchResponse,
   parseScanDataPageMap,
 } from './inside-search.js';
-import {
-  type ArchivePageImage,
-  type BookReaderImageSize,
-  buildBookReaderPageImageUrl,
-  buildJp2PageImageUrl,
-  isJpegBytes,
-  jpegDimensions,
-  type PageImageDeliverySource,
-  type PageImagePreference,
-} from './page-image.js';
 import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
@@ -206,9 +196,6 @@ function searchStalled(file: string, searchStart: number, ctx: Context): McpErro
 
 const METADATA_BASE = 'https://archive.org/metadata';
 const DOWNLOAD_BASE = 'https://archive.org/download';
-/** Keep one binary page small enough for a practical MCP image-content response. */
-const MAX_PAGE_IMAGE_BYTES = 6 * 1024 * 1024;
-
 const INSIDE_API: Upstream = {
   name: 'The Internet Archive Search Inside API',
   refusalCheck: 'verify the item has a searchable OCR document',
@@ -330,6 +317,7 @@ export class ArchiveMetadataService {
     maxMatches: number,
     ctx: Context,
     deadline: CallDeadline,
+    selectedDocument?: string,
   ): Promise<InsideBookSearchResponse> {
     const routing = await this.readMetadata(identifier, '', ctx, deadline, (raw) => {
       if (raw.is_dark === true || (raw.metadata === undefined && raw.files === undefined)) {
@@ -394,7 +382,27 @@ export class ArchiveMetadataService {
       });
     }
 
-    const documents = routing.documents.slice(0, maxDocuments);
+    const requestedDocument = selectedDocument?.trim();
+    const matchedDocument = requestedDocument
+      ? routing.documents.find((document) => document.toLowerCase() === requestedDocument.toLowerCase())
+      : undefined;
+
+    if (requestedDocument && !matchedDocument) {
+      throw notFound(
+        `OCR document "${requestedDocument}" was not found in item "${identifier}".`,
+        {
+          reason: 'ocr_document_not_found',
+          identifier,
+          document: requestedDocument,
+          available_documents: routing.documents.slice(0, 20),
+          recovery: {
+            hint: 'Use a document key matching the manifest filename before _djvu.txt or _abbyy.gz, or omit doc to search all OCR documents.',
+          },
+        },
+      );
+    }
+
+    const documents = matchedDocument ? [matchedDocument] : routing.documents.slice(0, maxDocuments);
     const queries = [...new Set(queryVariants.map((value) => value.trim()).filter(Boolean))];
     const tasks = queries.flatMap((query) => documents.map((doc) => ({ doc, query })));
     const taskResults: Array<
@@ -559,138 +567,13 @@ export class ArchiveMetadataService {
 
     return {
       documents,
-      documentsTruncated: routing.documents.length > documents.length,
+      documentsTruncated: !matchedDocument && routing.documents.length > documents.length,
       queryVariants: queries,
       matches: matches.slice(0, maxMatches),
       truncated: matches.length > maxMatches,
       failures: failures.slice(0, 20),
       scanDataStatus,
     };
-  }
-
-  /**
-   * Search one item's OCR index through the data node's fulltext/inside.php endpoint.
-   * The data-node host and item directory come from the Metadata API; only official IA
-   * data-node hostnames are accepted before the URL is constructed.
-   */
-  async searchInside(
-    identifier: string,
-    doc: string,
-    query: string,
-    ctx: Context,
-    deadline: CallDeadline,
-  ): Promise<InsideSearchResponse> {
-    const routing = await this.readMetadata(identifier, '', ctx, deadline, (raw) => {
-      if (raw.is_dark === true || (raw.metadata === undefined && raw.files === undefined)) {
-        throw itemNotFound(
-          ctx,
-          identifier,
-          `Item "${identifier}" not found in the Internet Archive or it is dark (restricted).`,
-        );
-      }
-      const host = isArchiveDataNode(raw.d1)
-        ? raw.d1
-        : isArchiveDataNode(raw.d2)
-          ? raw.d2
-          : undefined;
-      const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
-      const files = Array.isArray(raw.files) ? raw.files : [];
-      const hocrFiles: HocrPageFiles = {};
-      for (const entry of files) {
-        if (typeof entry !== 'object' || entry === null) continue;
-        const file = entry as Record<string, unknown>;
-        if (file.private === 'true' || typeof file.name !== 'string') continue;
-        if (file.name === `${doc}_hocr_searchtext.txt.gz`) hocrFiles.searchText = file.name;
-        if (file.name === `${doc}_hocr_pageindex.json.gz`) hocrFiles.pageIndex = file.name;
-        if (file.name === `${doc}_scandata.xml`) hocrFiles.scanData = file.name;
-      }
-
-      if (!host || !dir) {
-        throw serviceUnavailable(
-          'The Internet Archive Metadata API did not provide a usable data-node location.',
-          unavailable(ctx),
-        );
-      }
-      return { host, dir, hocrFiles };
-    });
-
-    const searchResult = await this.retry(INSIDE_API, ctx, deadline, async (signal) => {
-      let url: string;
-      try {
-        url = buildInsideSearchUrl(routing.host, identifier, doc, routing.dir, query);
-      } catch (err) {
-        throw serviceUnavailable(
-          'The Internet Archive Metadata API returned an invalid data-node location.',
-          unavailable(ctx),
-          { cause: err },
-        );
-      }
-
-      const response = await fetchWithTimeout(url, deadline.nextTimeoutMs(), ctx, {
-        headers: this.headers,
-        signal,
-      }).catch((err: unknown) => {
-        throw statusError(err, INSIDE_API, ctx);
-      });
-      const body = await response.text().catch((err: unknown) => {
-        throw bodyReadError(err, INSIDE_API.name);
-      });
-      try {
-        return parseInsideSearchResponse(body);
-      } catch (err) {
-        throw serviceUnavailable(
-          `${INSIDE_API.name} returned an unreadable response.`,
-          unavailable(ctx),
-          { cause: err },
-        );
-      }
-    });
-
-    // Match the text offset against hocr_searchtext and hocr_pageindex when both sidecars exist.
-    let indexedSearchResult = searchResult;
-    try {
-      const hocr = await this.readHocrPageIndex(identifier, routing.hocrFiles, ctx, deadline);
-      if (hocr) {
-        indexedSearchResult = attachHocrPageIndexes(
-          searchResult,
-          hocr.searchText,
-          hocr.pageRanges,
-          query,
-        );
-      }
-    } catch (err) {
-      if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
-      ctx.log.warning('Could not resolve Search Inside matches against the hOCR page index', {
-        identifier,
-        doc,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-
-    // Use the scandata file belonging to the already-selected OCR document.
-    if (!routing.hocrFiles.scanData) {
-      return { ...indexedSearchResult, scanDataStatus: 'missing' };
-    }
-    try {
-      const pageMap = await this.readDocumentScanPageMap(
-        identifier,
-        routing.hocrFiles.scanData,
-        ctx,
-        deadline,
-      );
-      return pageMap
-        ? attachScanPageReferences(indexedSearchResult, pageMap, identifier, doc)
-        : { ...indexedSearchResult, scanDataStatus: 'missing' };
-    } catch (err) {
-      if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
-      ctx.log.warning('Could not resolve Search Inside leaves against volume scandata', {
-        identifier,
-        doc,
-        scanDataFile: routing.hocrFiles.scanData,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { ...indexedSearchResult, scanDataStatus: 'unavailable' };
-    }
   }
 
   /**
@@ -710,198 +593,6 @@ export class ArchiveMetadataService {
    * `archive_unavailable` (see `retry` and `statusError`), the call's `deadline` running out
    * included.
    */
-
-  /**
-   * Fetch one scanned page as JPEG image content. The default route asks Archive to convert one
-   * member inside the item's JP2 ZIP (zip-as-directory), never the whole ZIP; an unavailable
-   * member falls back to BookReader's pre-rendered JPEG. The file manifest is checked first so
-   * the server does not probe a guessed ZIP for items that do not carry one.
-   */
-  async getPageImage(
-    identifier: string,
-    doc: string,
-    scanLeafNumber: number,
-    bookReaderPageIndex: number | undefined,
-    preference: PageImagePreference,
-    bookReaderSize: BookReaderImageSize,
-    ctx: Context,
-    deadline: CallDeadline,
-  ): Promise<ArchivePageImage> {
-    const fetchImage = async (
-      url: string,
-      source: PageImageDeliverySource,
-    ): Promise<ArchivePageImage> => {
-      const response = await fetchWithTimeout(url, deadline.nextTimeoutMs(), ctx, {
-        headers: this.headers,
-        signal: ctx.signal,
-      });
-      const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-      const contentLength = Number(response.headers.get('content-length') ?? 0);
-      if (Number.isFinite(contentLength) && contentLength > MAX_PAGE_IMAGE_BYTES) {
-        throw serviceUnavailable(
-          'The Internet Archive page image exceeds the server image-size limit.',
-          {
-            reason: 'page_image_unavailable',
-            sizeBytes: contentLength,
-            recovery: {
-              hint: 'Retry with a smaller BookReader image size or use a different page image source.',
-            },
-          },
-        );
-      }
-      if (mimeType !== 'image/jpeg' && mimeType !== 'image/jpg') {
-        throw serviceUnavailable(
-          'The Internet Archive page-image endpoint did not return a JPEG image.',
-          {
-            reason: 'page_image_unavailable',
-            contentType: mimeType ?? null,
-            recovery: {
-              hint: 'Use source bookreader or verify that the document key and scan leaf identify a page image.',
-            },
-          },
-        );
-      }
-
-      const buffer = await response.arrayBuffer().catch((err: unknown) => {
-        throw bodyReadError(err, 'The Internet Archive page-image download');
-      });
-      if (buffer.byteLength === 0 || buffer.byteLength > MAX_PAGE_IMAGE_BYTES) {
-        throw serviceUnavailable(
-          buffer.byteLength === 0
-            ? 'The Internet Archive returned an empty page image.'
-            : 'The Internet Archive page image exceeds the server image-size limit.',
-          {
-            reason: 'page_image_unavailable',
-            sizeBytes: buffer.byteLength,
-            recovery: {
-              hint: 'Retry with a smaller BookReader image size or use a different page image source.',
-            },
-          },
-        );
-      }
-
-      const bytes = new Uint8Array(buffer);
-      if (!isJpegBytes(bytes)) {
-        throw serviceUnavailable(
-          'The Internet Archive page-image response was not a valid JPEG payload.',
-          {
-            reason: 'page_image_unavailable',
-            recovery: {
-              hint: 'Use source bookreader or verify the document key and scan leaf.',
-            },
-          },
-        );
-      }
-
-      const dimensions = jpegDimensions(bytes);
-      return {
-        base64: arrayBufferToBase64(buffer),
-        mimeType: 'image/jpeg',
-        sizeInBytes: buffer.byteLength,
-        source,
-        url,
-        ...(dimensions && { width: dimensions.width, height: dimensions.height }),
-      };
-    };
-
-    if (preference !== 'bookreader') {
-      const files = await this.getFiles(identifier, ctx, deadline);
-      const expectedZip = `${doc}_jp2.zip`.toLocaleLowerCase();
-      const zipFile = files.find((file) => file.name.toLocaleLowerCase() === expectedZip);
-
-      if (zipFile && !zipFile.private) {
-        const url = buildJp2PageImageUrl(identifier, doc, scanLeafNumber);
-        try {
-          return await fetchImage(url, 'jp2');
-        } catch (err) {
-          if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
-          const status = statusOf(err);
-          const invalidImage =
-            err instanceof McpError && err.data?.reason === 'page_image_unavailable';
-          const memberUnavailable =
-            status === 400 || status === 404 || status === 410 || status === 422;
-          const upstreamTransient =
-            status === 408 ||
-            status === 425 ||
-            (status !== undefined && status >= 500) ||
-            transportFailure(err) !== undefined;
-
-          if (status === 429) {
-            throw rateLimitError(
-              err,
-              'The Internet Archive JP2 page-image endpoint',
-              'The scanned page image',
-              'page_image_unavailable',
-            );
-          }
-          if (preference === 'jp2' && memberUnavailable) {
-            throw notFound(
-              'The requested JP2 page-image member is not available in the Archive ZIP.',
-              {
-                reason: 'page_image_not_found',
-                identifier,
-                doc,
-                scan_leaf_number: scanLeafNumber,
-                recovery: {
-                  hint: 'Use source auto or bookreader, or verify the document key and scan leaf against ia_search_inside.',
-                },
-              },
-            );
-          }
-          if (preference === 'jp2' || (!memberUnavailable && !invalidImage && !upstreamTransient)) {
-            throw err;
-          }
-          ctx.log.warning('JP2 page member unavailable; falling back to BookReader', {
-            identifier,
-            doc,
-            scanLeafNumber,
-            status: status ?? null,
-            reason: invalidImage
-              ? 'invalid_image_response'
-              : upstreamTransient
-                ? 'upstream_failure'
-                : 'member_not_found',
-          });
-        }
-      } else if (preference === 'jp2') {
-        throw notFound('The item manifest has no accessible JP2 ZIP archive for this document.', {
-          reason: 'page_image_not_found',
-          identifier,
-          doc,
-          recovery: {
-            hint: 'Use source auto or bookreader, or verify the document key with ia_get_item.',
-          },
-        });
-      }
-    }
-
-    const visiblePageIndex = bookReaderPageIndex ?? scanLeafNumber;
-    const fallbackUrl = buildBookReaderPageImageUrl(identifier, visiblePageIndex, bookReaderSize);
-    try {
-      return await fetchImage(fallbackUrl, 'bookreader');
-    } catch (err) {
-      if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
-      if (statusOf(err) === 429) {
-        throw rateLimitError(
-          err,
-          'The Internet Archive page-image endpoint',
-          'The scanned page image',
-          'page_image_unavailable',
-        );
-      }
-      throw serviceUnavailable(
-        'The Internet Archive did not return a usable scanned-page JPEG.',
-        {
-          reason: 'page_image_unavailable',
-          ...(statusOf(err) !== undefined && { statusCode: statusOf(err) }),
-          recovery: {
-            hint: 'Retry later, or open the BookReader page URL returned by ia_search_inside to inspect the scan.',
-          },
-        },
-        { cause: err },
-      );
-    }
-  }
 
   getItem(identifier: string, ctx: Context, deadline: CallDeadline): Promise<ArchiveItem> {
     return this.readMetadata(identifier, '', ctx, deadline, (raw) => {

@@ -39,15 +39,14 @@ The Blueprint waits for GitHub checks to pass before automatic deployments. Its 
 
 | Tool | Description |
 |:---|:---|
-| `ia_find_snapshots` | Find Wayback Machine snapshots of a URL, by closest timestamp or full capture history |
-| `ia_get_snapshot` | Fetch archived page content at a specific Wayback timestamp, with paging, or starting at a phrase's first match (`find`), and, with `include_links`, the page's links |
-| `ia_search_items` | Search the IA library (125M+ items) by keyword and metadata filters |
-| `ia_get_item` | Retrieve full metadata and file manifest for an Archive item |
-| `ia_get_page_image` | Return one scanned page as an MCP image content block; extracts a single JP2 ZIP member and falls back to BookReader JPEG for visual verification |
-| `ia_get_text` | Retrieve readable OCR text from a text item, with paging, or starting at a phrase's first match (`find`) |
-| `ia_search_inside` | Search inside a scanned book and return matching OCR passages, mapped BookReader page links, printed labels from scandata.xml, page dimensions, and word coordinates |
+| `ia_search_book` | Primary book-search tool: searches every OCR volume or one selected OCR document and returns direct page links |
+| `ia_search_items` | Find books and other materials in the Internet Archive library |
+| `ia_get_item` | Retrieve bibliographic metadata and the file manifest |
+| `ia_get_text` | Read OCR or plain text from an item, with paging and phrase search |
+| `ia_find_snapshots` | Find Wayback Machine snapshots by nearest date or capture history |
+| `ia_get_snapshot` | Read the content of a selected archived web page |
 
-> **Page-number note:** `printed_page_number` is the label recorded in `scandata.xml`, not a fresh visual OCR reading. If scan metadata has no printed label, the tool returns the scan leaf and does not invent a printed page number. Call `ia_get_page_image` with the match's `scan_leaf_number` and `doc` when the printed number or OCR text needs visual confirmation; the tool sends the JPEG itself as MCP image content. It fetches one JP2 ZIP member through Archive's ZIP-as-directory route, not the full ZIP, and falls back to BookReader when needed.
+> **Page-reference note:** `page_url` is the direct BookReader link returned by `ia_search_book`; use it as returned rather than rebuilding it. `scan_leaf_number` is a sequential scan reference, not the printed page number. `printed_page_number` is a label recorded in the Archive's `scandata.xml`, not visual verification.
 
 ### Resources
 
@@ -57,15 +56,23 @@ The Blueprint waits for GitHub checks to pass before automatic deployments. Its 
 
 Item resource data is also reachable via `ia_get_item`.
 
-### Visual verification of scanned pages
-
-After `ia_search_inside`, call `ia_get_page_image` for the relevant match. Pass the same `identifier` and `doc`, the match's `scan_leaf_number`, and its `bookreader_page_index` when available. The image is returned as a binary MCP image content block for the model to inspect, not as a Base64 string in JSON. The default `source: "auto"` fetches only the requested member from the JP2 ZIP and falls back to a BookReader JPEG; request one page at a time to keep image payloads bounded.
-
 ### Agent skill
 
 The [`internet-archive-guide`](./skills/internet-archive-guide/SKILL.md) covers historical comparisons, item identity, and coverage checks. Plugin installs include it, and MCP clients can read it at `skill://internet-archive-guide/SKILL.md`.
 
 ## Capability reference
+
+### `ia_search_book`
+
+This is the primary tool for locating passages in scanned books.
+
+- Use it directly when the Internet Archive item identifier is known. If the book is not yet identified, use `ia_search_items` first. `ia_get_item` is needed only when you need its metadata or the exact names of its files.
+- By default, it searches accessible DjVuTXT and ABBYY OCR documents across the book's volumes, up to `max_documents`. Supply optional `doc` to search one document only; it accepts the document key or the manifest filename (for example, `volume 2` or `volume 2_djvu.txt`). A `/download/` identifier that names an OCR file selects that document automatically.
+- `alternate_queries` adds alternate phrase searches. Each variant increases the work across the selected document set; use it only when the main phrase is insufficient.
+- When hOCR sidecars are present, the service maps the passage's text offset through `hocr_pageindex.json.gz`; Search Inside page data is the fallback. The matching volume's own `scandata.xml` resolves the scan leaf to the BookReader index.
+- Use the returned `page_url` exactly as supplied. It opens the matching BookReader page, including the document prefix for multi-volume items. Do not reconstruct it from the item identifier or page numbers.
+- `scan_leaf_number` is a scan-sequence number. `printed_page_number` is only the label in Archive metadata; neither should be described as a visually verified printed page number. `page_index_source` identifies the page-location source. Preserve `search_incomplete` and `truncated` when reporting coverage.
+- A no-match result covers only the OCR documents searched. OCR errors, missing sidecars, and a `max_documents` limit can leave relevant text undiscovered. Use `ia_get_text` when the task requires reading the OCR text itself rather than locating a passage.
 
 ### `ia_find_snapshots` <sub>tool</sub>
 

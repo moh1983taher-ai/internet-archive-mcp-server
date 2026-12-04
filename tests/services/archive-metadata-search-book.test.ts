@@ -117,6 +117,101 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
     expect(fetchWithTimeout).toHaveBeenCalledTimes(1 + 6 + 3);
   });
 
+  it('searches only the requested OCR document when one volume is selected', async () => {
+    fetchWithTimeout.mockImplementation(async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname === '/metadata/book_identifier') {
+        return response(
+          JSON.stringify({
+            d1: 'ia800204.us.archive.org',
+            dir: '/27/items/book_identifier',
+            metadata: { title: 'Test book' },
+            files: [
+              { name: 'volume 1_djvu.txt', format: 'DjVuTXT' },
+              { name: 'volume 2_djvu.txt', format: 'DjVuTXT' },
+              { name: 'volume 2_scandata.xml', format: 'Scandata' },
+            ],
+          }),
+        );
+      }
+      if (url.pathname === '/fulltext/inside.php') {
+        expect(url.searchParams.get('doc')).toBe('volume 2');
+        return response(
+          'iaCallback(' +
+            JSON.stringify({
+              matches: [
+                {
+                  text: 'Selected volume passage {{{target phrase}}}.',
+                  par: [{ page: 2, boxes: [] }],
+                },
+              ],
+            }) +
+            ');',
+        );
+      }
+      if (url.pathname.endsWith('_scandata.xml')) {
+        return response(
+          '<book><pageData>' +
+            '<page leafNum="0"><pageNumber></pageNumber></page>' +
+            '<page leafNum="1"><pageNumber></pageNumber></page>' +
+            '<page leafNum="2"><pageNumber>23</pageNumber></page>' +
+            '</pageData></book>',
+        );
+      }
+      throw new Error('Unexpected request: ' + input);
+    });
+
+    const result = await buildService().searchInsideBook(
+      'book_identifier',
+      ['target phrase'],
+      1,
+      10,
+      createMockContext(),
+      deadline(),
+      'volume 2',
+    );
+
+    expect(result.documents).toEqual(['volume 2']);
+    expect(result.documentsTruncated).toBe(false);
+    expect(result.matches).toHaveLength(1);
+    expect(result.matches[0]).toMatchObject({
+      doc: 'volume 2',
+      pages: [{ page: 2, printedPageNumber: '23' }],
+    });
+    const insideCalls = fetchWithTimeout.mock.calls.filter(([input]) =>
+      String(input).includes('/fulltext/inside.php'),
+    );
+    expect(insideCalls).toHaveLength(1);
+  });
+
+  it('rejects a requested document that is not present in the searchable OCR manifest', async () => {
+    fetchWithTimeout.mockResolvedValueOnce(
+      response(
+        JSON.stringify({
+          d1: 'ia800204.us.archive.org',
+          dir: '/27/items/book_identifier',
+          metadata: { title: 'Test book' },
+          files: [{ name: 'volume 1_djvu.txt', format: 'DjVuTXT' }],
+        }),
+      ),
+    );
+
+    await expect(
+      buildService().searchInsideBook(
+        'book_identifier',
+        ['phrase'],
+        20,
+        10,
+        createMockContext(),
+        deadline(),
+        'missing volume',
+      ),
+    ).rejects.toMatchObject({
+      data: { reason: 'ocr_document_not_found', document: 'missing volume' },
+    });
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
+  });
+
   it('fails clearly when the item has no searchable OCR documents', async () => {
     fetchWithTimeout.mockResolvedValueOnce(
       response(

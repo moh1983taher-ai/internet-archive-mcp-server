@@ -1,5 +1,5 @@
 /**
- * @fileoverview Tests for multi-volume Internet Archive book search.
+ * @fileoverview Tests for Internet Archive book search across all or one OCR document.
  * @module tests/tools/ia-search-book.tool.test
  */
 
@@ -20,7 +20,7 @@ beforeEach(() => {
   (getArchiveMetadataService as ReturnType<typeof vi.fn>).mockReturnValue(mockService);
 });
 
-const pageUrl = 'https://archive.org/details/book_identifier/page/n159/mode/1up';
+const pageUrl = 'https://archive.org/details/book_identifier/volume%202/page/n159/mode/1up';
 const sampleResponse = {
   documents: ['volume 1', 'volume 2'],
   documentsTruncated: false,
@@ -49,7 +49,7 @@ const sampleResponse = {
 };
 
 describe('iaSearchBook', () => {
-  it('returns the scan-leaf number with the exact BookReader page link', async () => {
+  it('searches all OCR documents by default and returns the exact page link with its source document', async () => {
     mockService.searchInsideBook.mockResolvedValue(sampleResponse);
     const input = iaSearchBook.input.parse({
       identifier: 'book_identifier',
@@ -64,10 +64,12 @@ describe('iaSearchBook', () => {
       10,
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
+      undefined,
     );
     expect(result).toEqual({
       matches: [
         {
+          document: 'volume 2',
           text: 'A passage with {{{target phrase}}}.',
           pages: [
             {
@@ -83,10 +85,50 @@ describe('iaSearchBook', () => {
     });
   });
 
-  it('labels the sequential number as provisional and displays the Archive label only as a cross-check', () => {
+  it('normalizes an OCR manifest filename supplied as doc to its document key', async () => {
+    mockService.searchInsideBook.mockResolvedValue(sampleResponse);
+    const input = iaSearchBook.input.parse({
+      identifier: 'book_identifier',
+      query: 'target phrase',
+      doc: 'volume 2_djvu.txt',
+    });
+    await iaSearchBook.handler(input, createMockContext());
+
+    expect(mockService.searchInsideBook).toHaveBeenCalledWith(
+      'book_identifier',
+      ['target phrase'],
+      20,
+      10,
+      expect.anything(),
+      expect.objectContaining({ budgetSeconds: 55 }),
+      'volume 2',
+    );
+  });
+
+  it('infers the OCR document from a /download/ item URL naming the OCR file', async () => {
+    mockService.searchInsideBook.mockResolvedValue(sampleResponse);
+    const input = iaSearchBook.input.parse({
+      identifier: 'https://archive.org/download/book_identifier/volume%202_djvu.txt',
+      query: 'target phrase',
+    });
+    await iaSearchBook.handler(input, createMockContext());
+
+    expect(mockService.searchInsideBook).toHaveBeenCalledWith(
+      'book_identifier',
+      ['target phrase'],
+      20,
+      10,
+      expect.anything(),
+      expect.objectContaining({ budgetSeconds: 55 }),
+      'volume 2',
+    );
+  });
+
+  it('labels the scan sequence separately from the Archive page label', () => {
     const rendered = iaSearchBook.format!({
       matches: [
         {
+          document: 'volume 2',
           text: 'A passage with target phrase.',
           pages: [
             {
@@ -103,19 +145,20 @@ describe('iaSearchBook', () => {
       .map((block) => block.text ?? '')
       .join('\n');
 
-    expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 159');
-    expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
-    expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف:** 160');
-    expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
-    expect(rendered).not.toContain('volume 2');
+    expect(rendered).toContain('**ملف OCR / المجلد:** volume 2');
+    expect(rendered).toContain('**رقم الورقة التسلسلي:** 159');
+    expect(rendered).toContain('**رقم الصفحة المسجل في بيانات الأرشيف:** 160');
+    expect(rendered).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
+    expect(rendered).toContain('ليست تحققًا بصريًا');
     expect(rendered).not.toContain('BookReader index');
     expect(rendered).not.toContain('Dimensions');
   });
 
-  it('still gives the provisional scan-leaf number when no page label is supplied', () => {
+  it('still returns a scan leaf and direct page link when the Archive has no page label', () => {
     const rendered = iaSearchBook.format!({
       matches: [
         {
+          document: 'volume 2',
           text: 'A passage without a page label.',
           pages: [{ scan_leaf_number: 6, page_url: pageUrl }],
         },
@@ -126,12 +169,11 @@ describe('iaSearchBook', () => {
       .map((block) => block.text ?? '')
       .join('\n');
 
-    expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 6');
-    expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
-    expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
+    expect(rendered).toContain('**رقم الورقة التسلسلي:** 6');
+    expect(rendered).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
   });
 
-  it('reports incomplete OCR coverage without exposing volume diagnostics', () => {
+  it('reports incomplete OCR coverage without hiding that more matches may exist', () => {
     const rendered = iaSearchBook.format!({
       matches: [],
       search_incomplete: 'نعم',
@@ -152,13 +194,12 @@ describe('iaSearchBook', () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const text = result.content
+    const content = result.content
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
       .join('\n');
-    expect(text).toContain('**رقم الصفحة (وفق التسلسل):** 159');
-    expect(text).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
-    expect(text).toContain('يجب التأكد من مطابقته للرقم المطبوع');
-    expect(text).not.toContain('volume 2');
+    expect(content).toContain('**رقم الورقة التسلسلي:** 159');
+    expect(content).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
+    expect(content).toContain('volume 2');
   });
 });
