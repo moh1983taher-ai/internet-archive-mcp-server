@@ -108,9 +108,13 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
       query: 'target phrase',
       pages: [{ page: 2, bookReaderIndex: 2, printedPageNumber: '17' }],
     });
+    expect(result.matches.find((match) => match.doc === 'شرح مختصر القدوري ج 2')).toMatchObject({
+      doc: 'شرح مختصر القدوري ج 2',
+      pages: [{ page: 3, bookReaderIndex: 3, printedPageNumber: '29' }],
+    });
     expect(result.matches.some((match) => match.doc === 'تقريب الغريب ')).toBe(true);
     expect(new Set(result.matches.map((match) => match.doc)).size).toBe(3);
-    expect(fetchWithTimeout).toHaveBeenCalledTimes(1 + 6 + 1);
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(1 + 6 + 3);
   });
 
   it('fails clearly when the item has no searchable OCR documents', async () => {

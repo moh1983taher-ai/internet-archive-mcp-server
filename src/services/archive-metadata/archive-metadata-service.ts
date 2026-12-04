@@ -284,7 +284,7 @@ export class ArchiveMetadataService {
       signal: ctx.signal,
     });
     const xml = await response.text();
-    if (response.ok === false || isHtmlPage(xml) || !/<pageData\\b/i.test(xml)) {
+    if (response.ok === false || isHtmlPage(xml) || !/<pageData\b/i.test(xml)) {
       throw new Error(`Archive did not return readable scandata XML for ${file}.`);
     }
     return parseScanDataPageMap(xml);
