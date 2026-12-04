@@ -39,8 +39,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       .describe('Internet Archive item identifier or an archive.org item URL.'),
     page_url: z
       .string()
-      .url()
-      .describe('The exact BookReader page_url returned by the book search tool.'),
+      .describe('Exact HTTPS BookReader page_url returned by the book search tool, on archive.org, for the same item identifier.'),
     bookreader_size: z
       .enum(['small', 'medium', 'large'])
       .default('large')
@@ -49,8 +48,8 @@ export const iaGetPageImage = tool('ia_get_page_image', {
 
   output: z.object({
     identifier: z.string().describe('Internet Archive item identifier.'),
-    page_url: z.string().url().describe('Direct BookReader link to the scanned page.'),
-    image_url: z.string().url().describe('Direct URL of the page image on Internet Archive.'),
+    page_url: z.string().describe('Direct HTTPS BookReader link to the scanned page.'),
+    image_url: z.string().describe('Direct HTTPS URL of the page image on Internet Archive.'),
   }),
 
   errors: [
@@ -101,6 +100,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
     {
       type: 'text',
       text: [
+        `**الكتاب:** [${result.identifier}](https://archive.org/details/${encodeURIComponent(result.identifier)})`,
         `**صورة الصفحة:** [فتح الصورة مباشرة](${result.image_url})`,
         `**موضعها في الكتاب:** [فتح الصفحة في العارض](${result.page_url})`,
       ].join('\n'),
