@@ -18,6 +18,8 @@ export interface InsideSearchPage {
   pageHeight?: number;
   /** Exact BookReader page URL, based on the accessible index rather than a guessed page label. */
   pageUrl?: string;
+  /** How the scan leaf was determined. */
+  pageIndexSource?: 'hocr_pageindex' | 'inside_api';
   pageWidth?: number;
   /** Printed page label stored in scandata.xml; it may be absent or non-numeric. */
   printedPageNumber?: string;
@@ -183,13 +185,136 @@ export function parseScanDataPageMap(xml: string): Map<number, ScanPageReference
   return pages;
 }
 
+/** Character interval for one scanned leaf in hocr_searchtext.txt. End is exclusive. */
+export interface HocrPageRange {
+  start: number;
+  end: number;
+}
+
+/** Parse Archive's hocr_pageindex JSON, normally an array of [start, end] text offsets. */
+export function parseHocrPageIndex(json: string): HocrPageRange[] {
+  const parsed: unknown = JSON.parse(json);
+  const root = Array.isArray(parsed)
+    ? parsed
+    : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as Record<string, unknown>).pages)
+      ? (parsed as Record<string, unknown>).pages
+      : undefined;
+  if (!Array.isArray(root)) throw new TypeError('The hOCR page index is not an array.');
+
+  return root.map((entry): HocrPageRange => {
+    const record = typeof entry === 'object' && entry !== null && !Array.isArray(entry)
+      ? (entry as Record<string, unknown>)
+      : undefined;
+    const start = Array.isArray(entry) ? Number(entry[0]) : Number(record?.start ?? record?.from);
+    const end = Array.isArray(entry) ? Number(entry[1]) : Number(record?.end ?? record?.to);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) {
+      throw new TypeError('The hOCR page index contains an invalid text interval.');
+    }
+    return { start, end };
+  });
+}
+
+interface NormalizedSearchText {
+  offsets: number[];
+  text: string;
+}
+
+/** Normalize OCR Arabic while retaining each normalized character's original text offset. */
+function normalizeSearchText(value: string): NormalizedSearchText {
+  let text = '';
+  const offsets: number[] = [];
+  let sourceOffset = 0;
+  let pendingSpace = false;
+  let pendingSpaceOffset = 0;
+
+  for (const sourceCharacter of value) {
+    const at = sourceOffset;
+    sourceOffset += sourceCharacter.length;
+    for (const rawCharacter of sourceCharacter.normalize('NFKC').toLowerCase()) {
+      if (rawCharacter === '\u0640' || /\p{M}/u.test(rawCharacter)) continue;
+      const character =
+        rawCharacter === 'أ' || rawCharacter === 'إ' || rawCharacter === 'آ' || rawCharacter === 'ٱ'
+          ? 'ا'
+          : rawCharacter === 'ى'
+            ? 'ي'
+            : rawCharacter;
+      if (/[\p{L}\p{N}]/u.test(character)) {
+        if (pendingSpace && text.length > 0) {
+          text += ' ';
+          offsets.push(pendingSpaceOffset);
+        }
+        pendingSpace = false;
+        text += character;
+        offsets.push(at);
+      } else {
+        if (!pendingSpace) pendingSpaceOffset = at;
+        pendingSpace = true;
+      }
+    }
+  }
+  return { text, offsets };
+}
+
+/** Find zero-based scan leaves whose hOCR [start, end) range contains a text passage. */
+export function findHocrLeafNumbers(
+  searchText: string,
+  pageRanges: HocrPageRange[],
+  candidates: string[],
+): number[] {
+  const source = normalizeSearchText(searchText);
+  for (const candidate of candidates) {
+    const needle = normalizeSearchText(candidate.replace(/\{\{\{|\}\}\}/g, '')).text.trim();
+    if (needle.length < 5) continue;
+    const found = new Set<number>();
+    let offset = source.text.indexOf(needle);
+    while (offset >= 0) {
+      const originalOffset = source.offsets[offset];
+      if (originalOffset !== undefined) {
+        const leaf = pageRanges.findIndex((range) => range.start <= originalOffset && originalOffset < range.end);
+        if (leaf >= 0) found.add(leaf);
+      }
+      offset = source.text.indexOf(needle, offset + Math.max(1, needle.length));
+    }
+    if (found.size > 0) return [...found].sort((a, b) => a - b);
+  }
+  return [];
+}
+
+/** Prefer hOCR offset resolution; retain Search Inside's page when alignment is unavailable. */
+export function attachHocrPageIndexes(
+  response: InsideSearchResponse,
+  searchText: string,
+  pageRanges: HocrPageRange[],
+  query: string,
+): InsideSearchResponse {
+  return {
+    ...response,
+    matches: response.matches.map((match) => {
+      const leaves = findHocrLeafNumbers(searchText, pageRanges, [match.text, query]);
+      if (leaves.length !== match.pages.length) {
+        return { ...match, pages: match.pages.map((page) => ({ ...page, pageIndexSource: 'inside_api' as const })) };
+      }
+      return {
+        ...match,
+        pages: match.pages.map((page, index) => ({
+          ...page,
+          page: leaves[index] ?? page.page,
+          pageIndexSource: 'hocr_pageindex' as const,
+        })),
+      };
+    }),
+  };
+}
+
 /** Resolve inside.php leaf numbers against the accessible page sequence in scandata.xml. */
 export function attachScanPageReferences(
   response: InsideSearchResponse,
   pageMap: Map<number, ScanPageReference>,
   identifier: string,
+  doc = identifier,
 ): InsideSearchResponse {
   const book = encodeURIComponent(identifier);
+  const documentPath = doc !== identifier ? `/${encodeURIComponent(doc)}` : '';
   return {
     ...response,
     scanDataStatus: 'available',
@@ -202,7 +327,7 @@ export function attachScanPageReferences(
           ...page,
           bookReaderIndex: reference.bookReaderIndex,
           ...(reference.printedPageNumber && { printedPageNumber: reference.printedPageNumber }),
-          pageUrl: `https://archive.org/details/${book}/page/n${reference.bookReaderIndex}/mode/1up`,
+          pageUrl: `https://archive.org/details/${book}${documentPath}/page/n${reference.bookReaderIndex}/mode/1up`,
         };
       }),
     })),

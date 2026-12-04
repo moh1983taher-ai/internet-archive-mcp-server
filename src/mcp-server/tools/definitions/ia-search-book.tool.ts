@@ -18,6 +18,10 @@ const pageSchema = z
       .nonnegative()
       .optional()
       .describe('Sequential scan-leaf number, returned as a provisional page number that must be checked against the printed page.'),
+    page_index_source: z
+      .enum(['hocr_pageindex', 'inside_api'])
+      .optional()
+      .describe('Whether the scan leaf was mapped from hOCR text offsets or retained from Search Inside.'),
     printed_page_number: z
       .string()
       .optional()
@@ -142,6 +146,7 @@ export const iaSearchBook = tool('ia_search_book', {
         text: match.text,
         pages: match.pages.map((page) => ({
           scan_leaf_number: page.page,
+          ...(page.pageIndexSource && { page_index_source: page.pageIndexSource }),
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
           }),
@@ -178,6 +183,9 @@ export const iaSearchBook = tool('ia_search_book', {
           lines.push('**رقم الصفحة:** لم يُحدَّد.');
         }
 
+        if (page.page_index_source === 'hocr_pageindex') {
+          lines.push('**مصدر تحديد موضع الورقة:** مطابقة موضع النص مع فهرس الصفحات.');
+        }
         if (page.printed_page_number && page.scan_leaf_number !== undefined) {
           lines.push(`**للمقارنة، رقم الصفحة في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`);
         }

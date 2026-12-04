@@ -31,11 +31,13 @@ import {
   transportFailure,
 } from '../upstream-errors.js';
 import {
+  attachHocrPageIndexes,
   attachScanPageReferences,
   buildInsideSearchUrl,
   type InsideBookSearchResponse,
   type InsideSearchResponse,
   isArchiveDataNode,
+  parseHocrPageIndex,
   parseInsideSearchResponse,
   parseScanDataPageMap,
 } from './inside-search.js';
@@ -51,6 +53,16 @@ import {
 } from './page-image.js';
 import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
+
+interface HocrPageFiles {
+  searchText?: string;
+  pageIndex?: string;
+}
+
+interface HocrPageIndexData {
+  searchText: string;
+  pageRanges: ReturnType<typeof parseHocrPageIndex>;
+}
 
 /** Cursor lifetime in seconds; records contain identity and decoder positions, never text. */
 const CURSOR_TTL = 3_600;
@@ -257,6 +269,32 @@ export class ArchiveMetadataService {
     this.headers = { 'User-Agent': getUserAgent(config.mcpServerVersion) };
   }
 
+  /** Download and decompress hOCR sidecars for precise text-offset to scan-leaf mapping. */
+  private async readHocrPageIndex(
+    identifier: string,
+    files: HocrPageFiles | undefined,
+    ctx: Context,
+    deadline: CallDeadline,
+  ): Promise<HocrPageIndexData | undefined> {
+    if (!files?.searchText || !files.pageIndex) return undefined;
+    const readGzip = async (file: string): Promise<string> => {
+      const url = `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/${encodeURIComponent(file)}`;
+      const response = await fetchWithTimeout(url, deadline.nextTimeoutMs(), ctx, {
+        headers: this.headers,
+        signal: ctx.signal,
+      });
+      if (!response.ok || !response.body) throw new Error(`Archive did not return hOCR sidecar ${file}.`);
+      return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text();
+    };
+    const [searchText, pageIndexJson] = await Promise.all([
+      readGzip(files.searchText),
+      readGzip(files.pageIndex),
+    ]);
+    const pageRanges = parseHocrPageIndex(pageIndexJson);
+    if (pageRanges.length === 0) throw new Error('The hOCR page index contains no page ranges.');
+    return { searchText, pageRanges };
+  }
+
   /**
    * Search every OCR document belonging to one Archive item. The complete manifest and routing
    * are read once; document/query searches then run with bounded concurrency, and scandata is
@@ -286,6 +324,7 @@ export class ArchiveMetadataService {
       const dir = typeof raw.dir === 'string' ? raw.dir : undefined;
       const files = Array.isArray(raw.files) ? raw.files : [];
       const documentNames = new Set<string>();
+      const hocrFilesByDocument = new Map<string, HocrPageFiles>();
       const scanDataFile = files.find((entry: unknown) => {
         if (typeof entry !== 'object' || entry === null) return false;
         const file = entry as Record<string, unknown>;
@@ -307,6 +346,15 @@ export class ArchiveMetadataService {
         const name = file.name;
         const match = /^(.*)_(?:djvu\.txt|abbyy\.gz)$/i.exec(name);
         if (match?.[1]) documentNames.add(match[1]);
+        const searchTextMatch = /^(.*)_hocr_searchtext\.txt\.gz$/i.exec(name);
+        const pageIndexMatch = /^(.*)_hocr_pageindex\.json\.gz$/i.exec(name);
+        const prefix = searchTextMatch?.[1] ?? pageIndexMatch?.[1];
+        if (prefix) {
+          const sidecars = hocrFilesByDocument.get(prefix) ?? {};
+          if (searchTextMatch) sidecars.searchText = name;
+          if (pageIndexMatch) sidecars.pageIndex = name;
+          hocrFilesByDocument.set(prefix, sidecars);
+        }
       }
 
       if (!host || !dir) {
@@ -319,6 +367,7 @@ export class ArchiveMetadataService {
         host,
         dir,
         scanDataName,
+        hocrFilesByDocument,
         documents: [...documentNames].sort((a, b) =>
           a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
         ),
@@ -401,6 +450,40 @@ export class ArchiveMetadataService {
     await Promise.all(Array.from({ length: Math.min(4, tasks.length) }, () => worker()));
     if (ctx.signal.aborted) throw ctx.signal.reason;
 
+    const documentsWithMatches = [...new Set(
+      taskResults.flatMap((entry) =>
+        entry && 'response' in entry && entry.response.matches.length > 0 ? [entry.doc] : [],
+      ),
+    )];
+    const hocrByDocument = new Map<string, HocrPageIndexData>();
+    let nextHocrDocument = 0;
+    const hocrWorker = async (): Promise<void> => {
+      while (true) {
+        const index = nextHocrDocument++;
+        const doc = documentsWithMatches[index];
+        if (doc === undefined) return;
+        try {
+          const hocr = await this.readHocrPageIndex(
+            identifier,
+            routing.hocrFilesByDocument.get(doc),
+            ctx,
+            deadline,
+          );
+          if (hocr) hocrByDocument.set(doc, hocr);
+        } catch (err) {
+          if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+          ctx.log.warning('Could not resolve OCR matches against the hOCR page index', {
+            identifier,
+            doc,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    };
+    await Promise.all(Array.from(
+      { length: Math.min(4, documentsWithMatches.length) }, () => hocrWorker(),
+    ));
+
     const hasMatches = taskResults.some(
       (entry) => entry !== undefined && 'response' in entry && entry.response.matches.length > 0,
     );
@@ -445,9 +528,13 @@ export class ArchiveMetadataService {
         failures.push({ doc: entry.doc, query: entry.query, message: entry.error.slice(0, 500) });
         continue;
       }
-      const resolved = pageMap
-        ? attachScanPageReferences(entry.response, pageMap, identifier)
+      const hocr = hocrByDocument.get(entry.doc);
+      const indexedResponse = hocr
+        ? attachHocrPageIndexes(entry.response, hocr.searchText, hocr.pageRanges, entry.query)
         : entry.response;
+      const resolved = pageMap
+        ? attachScanPageReferences(indexedResponse, pageMap, identifier, entry.doc)
+        : indexedResponse;
       for (const match of resolved.matches) {
         const dedupeKey = [
           entry.doc,
@@ -520,6 +607,14 @@ export class ArchiveMetadataService {
         typeof (scanDataFile as Record<string, unknown>).name === 'string'
           ? ((scanDataFile as Record<string, unknown>).name as string)
           : undefined;
+      const hocrFiles: HocrPageFiles = {};
+      for (const entry of files) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const file = entry as Record<string, unknown>;
+        if (file.private === 'true' || typeof file.name !== 'string') continue;
+        if (file.name === `${doc}_hocr_searchtext.txt.gz`) hocrFiles.searchText = file.name;
+        if (file.name === `${doc}_hocr_pageindex.json.gz`) hocrFiles.pageIndex = file.name;
+      }
 
       if (!host || !dir) {
         throw serviceUnavailable(
@@ -527,7 +622,7 @@ export class ArchiveMetadataService {
           unavailable(ctx),
         );
       }
-      return { host, dir, scanDataName };
+      return { host, dir, scanDataName, hocrFiles };
     });
 
     const searchResult = await this.retry(INSIDE_API, ctx, deadline, async (signal) => {
@@ -562,10 +657,25 @@ export class ArchiveMetadataService {
       }
     });
 
-    // Search results report scan leaf numbers. Resolve them to BookReader's accessible index
-    // and printed labels when the item carries scandata.xml; do not guess when it does not.
+    // Match the text offset against hocr_searchtext and hocr_pageindex when both sidecars exist.
+    let indexedSearchResult = searchResult;
+    try {
+      const hocr = await this.readHocrPageIndex(identifier, routing.hocrFiles, ctx, deadline);
+      if (hocr) {
+        indexedSearchResult = attachHocrPageIndexes(searchResult, hocr.searchText, hocr.pageRanges, query);
+      }
+    } catch (err) {
+      if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
+      ctx.log.warning('Could not resolve Search Inside matches against the hOCR page index', {
+        identifier,
+        doc,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    // Scandata maps the scan leaf to BookReader's visible index and its optional printed label.
     if (!routing.scanDataName) {
-      return { ...searchResult, scanDataStatus: 'missing' };
+      return { ...indexedSearchResult, scanDataStatus: 'missing' };
     }
 
     const scanDataUrl = `${DOWNLOAD_BASE}/${encodeURIComponent(identifier)}/${encodeURIComponent(routing.scanDataName)}`;
@@ -580,10 +690,10 @@ export class ArchiveMetadataService {
           identifier,
           scanDataFile: routing.scanDataName,
         });
-        return { ...searchResult, scanDataStatus: 'unavailable' };
+        return { ...indexedSearchResult, scanDataStatus: 'unavailable' };
       }
       const pageMap = parseScanDataPageMap(xml);
-      return attachScanPageReferences(searchResult, pageMap, identifier);
+      return attachScanPageReferences(indexedSearchResult, pageMap, identifier, doc);
     } catch (err) {
       if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
       ctx.log.warning('Could not resolve Search Inside leaves against scandata', {
@@ -591,7 +701,7 @@ export class ArchiveMetadataService {
         scanDataFile: routing.scanDataName,
         error: err instanceof Error ? err.message : String(err),
       });
-      return { ...searchResult, scanDataStatus: 'unavailable' };
+      return { ...indexedSearchResult, scanDataStatus: 'unavailable' };
     }
   }
 
