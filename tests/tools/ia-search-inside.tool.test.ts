@@ -120,7 +120,7 @@ describe('iaSearchInside', () => {
 
     expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 14');
     expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
-    expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف: 12');
+    expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف:** 12');
     expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(rendered).not.toContain('Word boxes');
     expect(rendered).not.toContain('2134 × 3328');
