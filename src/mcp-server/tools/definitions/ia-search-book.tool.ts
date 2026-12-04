@@ -31,7 +31,7 @@ const pageSchema = z
     page_url: z
       .string()
       .optional()
-      .describe('Direct link to the exact Internet Archive BookReader page containing the OCR match. Opening this link navigates immediately to that scanned page, not merely to the book's general page.'),
+      .describe('Direct link to the exact Internet Archive BookReader page containing the OCR match. Opening this link navigates immediately to that scanned page, rather than opening the general book view.'),
   })
   .describe('Exact page location for one matching OCR passage.');
 
