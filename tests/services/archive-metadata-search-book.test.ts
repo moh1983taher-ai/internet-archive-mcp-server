@@ -184,6 +184,88 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
     expect(insideCalls).toHaveLength(1);
   });
 
+  it('reuses item routing and volume scan metadata across repeated searches', async () => {
+    const service = buildService();
+    fetchWithTimeout.mockImplementation(async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname === '/metadata/book_identifier') {
+        return response(
+          JSON.stringify({
+            d1: 'ia800204.us.archive.org',
+            dir: '/27/items/book_identifier',
+            metadata: { title: 'Test book' },
+            files: [
+              { name: 'volume 1_djvu.txt', format: 'DjVuTXT' },
+              { name: 'volume 1_scandata.xml', format: 'Scandata' },
+            ],
+          }),
+        );
+      }
+      if (url.pathname === '/fulltext/inside.php') {
+        return response(
+          'iaCallback(' +
+            JSON.stringify({
+              matches: [
+                {
+                  text: 'Passage {{{target phrase}}}.',
+                  par: [{ page: 2, boxes: [] }],
+                },
+              ],
+            }) +
+            ');',
+        );
+      }
+      if (url.pathname.endsWith('_scandata.xml')) {
+        return response(
+          '<book><pageData>' +
+            '<page leafNum="0"><pageNumber></pageNumber></page>' +
+            '<page leafNum="1"><pageNumber></pageNumber></page>' +
+            '<page leafNum="2"><pageNumber>23</pageNumber></page>' +
+            '</pageData></book>',
+        );
+      }
+      throw new Error(`Unexpected request: ${input}`);
+    });
+
+    const search = () =>
+      service.searchInsideBook(
+        'book_identifier',
+        ['target phrase'],
+        1,
+        10,
+        createMockContext(),
+        deadline(),
+        'volume 1',
+      );
+
+    const first = await search();
+    const second = await search();
+
+    expect(first.matches[0]?.pages[0]).toMatchObject({
+      page: 2,
+      printedPageNumber: '23',
+    });
+    expect(second.matches[0]?.pages[0]).toMatchObject({
+      page: 2,
+      printedPageNumber: '23',
+    });
+    expect(
+      fetchWithTimeout.mock.calls.filter(([input]) =>
+        String(input).includes('/metadata/book_identifier'),
+      ),
+    ).toHaveLength(1);
+    expect(
+      fetchWithTimeout.mock.calls.filter(([input]) =>
+        String(input).includes('/fulltext/inside.php'),
+      ),
+    ).toHaveLength(2);
+    expect(
+      fetchWithTimeout.mock.calls.filter(([input]) =>
+        String(input).endsWith('_scandata.xml'),
+      ),
+    ).toHaveLength(1);
+  });
+
   it('rejects a requested document that is not present in the searchable OCR manifest', async () => {
     fetchWithTimeout.mockResolvedValueOnce(
       response(
