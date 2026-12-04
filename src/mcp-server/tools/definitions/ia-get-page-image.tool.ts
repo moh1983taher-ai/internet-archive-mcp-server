@@ -100,7 +100,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       text: [
         `**صورة الصفحة:** [فتح الصورة مباشرة](${result.image_url})`,
         `**موضعها في الكتاب:** [فتح الصفحة في العارض](${result.page_url})`,
-      ].join('\\n'),
+      ].join('\n'),
     },
   ],
 });
