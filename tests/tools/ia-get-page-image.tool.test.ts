@@ -1,127 +1,77 @@
 /**
- * @fileoverview Tests for the MCP page-image tool and its binary image content block.
+ * @fileoverview Tests for the opt-in page-image link tool.
  * @module tests/tools/ia-get-page-image.tool.test
  */
 
-import {
-  createMockContext,
-  getContentBlocks,
-  runToolContract,
-} from '@cyanheads/mcp-ts-core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMockContext, runToolContract } from '@cyanheads/mcp-ts-core/testing';
+import { describe, expect, it } from 'vitest';
 import { iaGetPageImage } from '@/mcp-server/tools/definitions/ia-get-page-image.tool.js';
 
-vi.mock('@/services/archive-metadata/archive-metadata-service.js', () => ({
-  getArchiveMetadataService: vi.fn(),
-}));
-
-import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
-
-const mockService = { getPageImage: vi.fn() };
-const sampleImage = {
-  base64: '/9j/2Q==',
-  mimeType: 'image/jpeg' as const,
-  sizeInBytes: 4,
-  source: 'jp2' as const,
-  url: 'https://archive.org/download/book_identifier/page-image.jpg',
-  width: 1389,
-  height: 1963,
-};
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  (getArchiveMetadataService as ReturnType<typeof vi.fn>).mockReturnValue(mockService);
-  mockService.getPageImage.mockResolvedValue(sampleImage);
-});
+const pageUrl = 'https://archive.org/details/book_identifier/page/n162/mode/1up';
+const imageUrl = 'https://archive.org/download/book_identifier/page/n162_large.jpg';
 
 describe('iaGetPageImage', () => {
-  it('emits the scanned page as an MCP image content block, not structured base64', async () => {
-    const ctx = createMockContext({ errors: iaGetPageImage.errors });
+  it('constructs the direct JPEG link from the exact BookReader page URL', async () => {
     const result = await iaGetPageImage.handler(
       iaGetPageImage.input.parse({
         identifier: 'book_identifier',
-        doc: 'Book Title',
-        scan_leaf_number: 162,
-        bookreader_page_index: 162,
+        page_url: pageUrl,
       }),
-      ctx,
+      createMockContext(),
     );
 
-    expect(mockService.getPageImage).toHaveBeenCalledWith(
-      'book_identifier',
-      'Book Title',
-      162,
-      162,
-      'auto',
-      'large',
-      ctx,
-      expect.objectContaining({ budgetSeconds: 55 }),
-    );
-    expect(getContentBlocks(ctx)).toEqual([
-      { type: 'image', data: '/9j/2Q==', mimeType: 'image/jpeg' },
-    ]);
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       identifier: 'book_identifier',
-      scan_leaf_number: 162,
-      image_source: 'jp2',
-      mime_type: 'image/jpeg',
-      size_bytes: 4,
-      image_width: 1389,
-      image_height: 1963,
+      page_url: pageUrl,
+      image_url: imageUrl,
     });
-    expect(JSON.stringify(result)).not.toContain('/9j/2Q==');
   });
 
-  it('passes the complete tool contract with an image block', async () => {
+  it('passes the complete tool contract and returns both useful links', async () => {
     const result = await runToolContract(iaGetPageImage, {
       identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
+      page_url: pageUrl,
     });
 
     expect(result.isError).toBeFalsy();
-    expect(result.content.some((block) => block.type === 'image')).toBe(true);
-    expect(result.content.some((block) => block.type === 'text')).toBe(true);
-    expect(result.structuredContent).not.toHaveProperty('base64');
+    const text = result.content
+      .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+      .map((block) => block.text)
+      .join('\n');
+    expect(text).toContain(`[فتح الصورة مباشرة](${imageUrl})`);
+    expect(text).toContain(`[فتح الصفحة المطلوبة مباشرة](${pageUrl})`);
+    expect(result.content.some((block) => block.type === 'image')).toBe(false);
   });
 
-  it('describes the ChatGPT file-upload and imageIds handoff', () => {
-    expect(iaGetPageImage.description).toContain('window.openai.uploadFile');
-    expect(iaGetPageImage.description).toContain('widgetState.imageIds');
-    expect(iaGetPageImage.description).toContain('sendFollowUpMessage');
-  });
-
-  it('registers a versioned linked MCP App resource for the ChatGPT image handoff UI', () => {
-    expect(iaGetPageImage._meta).toMatchObject({
-      ui: { resourceUri: 'ui://internet-archive/page-image-v2.html' },
-      'ui/resourceUri': 'ui://internet-archive/page-image-v2.html',
-    });
-  });
-
-  it('formats structured metadata first for the linked image UI', async () => {
-    const result = await runToolContract(iaGetPageImage, {
-      identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
-      bookreader_page_index: 162,
-    });
-
-    const textBlocks = result.content.filter(
-      (block): block is { type: 'text'; text: string } => block.type === 'text',
+  it('accepts and preserves a volume-specific BookReader page URL', async () => {
+    const volumePageUrl =
+      'https://archive.org/details/book_identifier/volume%202/page/n162/mode/1up';
+    const result = await iaGetPageImage.handler(
+      iaGetPageImage.input.parse({
+        identifier: 'book_identifier',
+        page_url: volumePageUrl,
+      }),
+      createMockContext(),
     );
-    expect(textBlocks).toHaveLength(2);
-    expect(JSON.parse(textBlocks[0].text)).toMatchObject({
-      identifier: 'book_identifier',
-      doc: 'Book Title',
-      scan_leaf_number: 162,
-      bookreader_page_index: 162,
-      image_source: 'jp2',
-      mime_type: 'image/jpeg',
-    });
-    expect(textBlocks[1].text).toContain('Image URL');
-    expect(result.content[0]).toMatchObject({
-      type: 'image',
-      mimeType: 'image/jpeg',
-    });
+
+    expect(result.page_url).toBe(volumePageUrl);
+    expect(result.image_url).toBe(imageUrl);
+  });
+
+  it('rejects a page URL from another item or an untrusted host', async () => {
+    await expect(
+      iaGetPageImage.handler(
+        iaGetPageImage.input.parse({
+          identifier: 'book_identifier',
+          page_url: 'https://example.com/details/book_identifier/page/n162/mode/1up',
+        }),
+        createMockContext(),
+      ),
+    ).rejects.toThrow('exact BookReader page URL');
+  });
+
+  it('does not download, upload, or trigger automatic visual reading', () => {
+    expect(iaGetPageImage.description).toContain('explicitly asks');
+    expect(iaGetPageImage.description).toContain('does not download, upload, or analyze');
   });
 });

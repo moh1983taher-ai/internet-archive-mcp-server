@@ -12,6 +12,20 @@ import { startCallDeadline } from '@/services/call-deadline.js';
 
 const pageSchema = z
   .object({
+    scan_leaf_number: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe(
+        'Sequential scan-leaf number, returned as a provisional page number that must be checked against the printed page.',
+      ),
+    page_index_source: z
+      .enum(['hocr_pageindex', 'inside_api'])
+      .optional()
+      .describe(
+        'Whether the scan leaf was mapped from hOCR text offsets or retained from Search Inside.',
+      ),
     printed_page_number: z
       .string()
       .optional()
@@ -21,7 +35,9 @@ const pageSchema = z
     page_url: z
       .string()
       .optional()
-      .describe('Direct link to the exact BookReader page containing the OCR match.'),
+      .describe(
+        'Direct link to the exact Internet Archive BookReader page containing the OCR match. Opening this link navigates immediately to that scanned page, rather than opening the general book view.',
+      ),
   })
   .describe('Exact page location for one matching OCR passage.');
 
@@ -35,7 +51,7 @@ const matchSchema = z
 export const iaSearchBook = tool('ia_search_book', {
   title: 'Search All Volumes of an Internet Archive Book',
   description:
-    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Searches the discovered volumes in parallel, optionally tries alternate phrases, deduplicates passages, and maps each matching scan leaf to its direct BookReader page URL and the page label recorded in scandata.xml when available. Use this as the primary search tool for multi-volume books. Return each OCR passage together with its exact page link; do not call scanned-image retrieval or visual-reading tools in routine searches. A scandata page label is provisional metadata, not a visually verified printed page number, so tell the user it must be checked against the linked page. If no printed label is available, report that honestly and link to the exact scan page; never substitute the scan-leaf number as the printed page.',
+    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Search each matching OCR volume, then, when the Archive supplies hocr_searchtext.txt.gz and hocr_pageindex.json.gz, locate the passage in the hOCR text and map its character offset to the exact zero-based scan leaf. Use Search Inside page data only as a fallback when hOCR sidecars are absent or the text cannot be aligned. Resolve the leaf through the scandata.xml file belonging to that exact volume to the visible BookReader page index. The page_url must include the matching document prefix for multi-volume items, so it opens that volume at the exact page rather than the general book. Treat scan_leaf_number as a scan-sequence number, not a verified printed page number; tell the researcher to check the printed number on the scan. Do not retrieve page images unless explicitly requested; then call ia_get_page_image with the exact page_url.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -135,6 +151,8 @@ export const iaSearchBook = tool('ia_search_book', {
       matches: result.matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
+          scan_leaf_number: page.page,
+          ...(page.pageIndexSource && { page_index_source: page.pageIndexSource }),
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
           }),
@@ -162,21 +180,34 @@ export const iaSearchBook = tool('ia_search_book', {
       for (const page of match.pages) {
         lines.push('', '**النص المطابق في OCR:**', escapeMarkdownInline(match.text));
 
-        if (page.printed_page_number) {
-          const label = escapeMarkdownInline(page.printed_page_number);
+        if (page.scan_leaf_number !== undefined) {
+          const number = String(page.scan_leaf_number);
+          lines.push(`**رقم الصفحة (وفق التسلسل):** ${number}`);
+        } else if (page.printed_page_number) {
           lines.push(
-            page.page_url
-              ? `**رقم الصفحة وفق بيانات الأرشيف:** [${label}](${page.page_url})`
-              : `**رقم الصفحة وفق بيانات الأرشيف:** ${label}`,
-            '_تنبيه: هذا الرقم مأخوذ من scandata.xml ولم يُتحقق منه بصريًا؛ يرجى التأكد من مطابقته للرقم المطبوع في الصفحة._',
+            `**رقم الصفحة المسجل في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`,
           );
         } else {
+          lines.push('**رقم الصفحة:** لم يُحدَّد.');
+        }
+
+        if (page.page_index_source !== undefined) {
+          const sourceLabel =
+            page.page_index_source === 'hocr_pageindex'
+              ? 'مطابقة موضع النص مع فهرس الصفحات'
+              : 'رقم الورقة الذي أعادته خدمة البحث داخل الأرشيف';
+          lines.push(`**مصدر تحديد موضع الورقة (page_index_source):** ${sourceLabel}.`);
+        }
+        if (page.printed_page_number && page.scan_leaf_number !== undefined) {
           lines.push(
-            '**رقم الصفحة المطبوع:** غير متوفر في بيانات الأرشيف.',
-            ...(page.page_url
-              ? [`**رابط الصفحة المطابقة:** [فتح الصفحة مباشرة](${page.page_url})`]
-              : ['رابط الصفحة المطابقة غير متوفر.']),
+            `**للمقارنة، رقم الصفحة في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`,
           );
+        }
+        lines.push(
+          '_تنبيه: الرقم التسلسلي رقم مبدئي للصفحة، ويجب التأكد من مطابقته للرقم المطبوع في صورة الورقة._',
+        );
+        if (page.page_url) {
+          lines.push(`**رابط الصفحة المصوّرة:** [فتح الصفحة مباشرة](${page.page_url})`);
         }
       }
     }

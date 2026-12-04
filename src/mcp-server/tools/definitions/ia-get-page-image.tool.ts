@@ -1,23 +1,40 @@
 /**
- * @fileoverview Retrieve one scanned page as an MCP image content block for visual inspection.
+ * @fileoverview Construct a direct link to one scanned Internet Archive book page image.
  * @module mcp-server/tools/definitions/ia-get-page-image
  */
 
-import { appTool, z } from '@cyanheads/mcp-ts-core';
+import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
-import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
-import { getArchiveMetadataService } from '@/services/archive-metadata/archive-metadata-service.js';
 import { requireItemReference } from '@/services/archive-metadata/item-reference.js';
-import { isSafeArchivePathComponent } from '@/services/archive-metadata/page-image.js';
-import { startCallDeadline } from '@/services/call-deadline.js';
+import { buildBookReaderPageImageUrl } from '@/services/archive-metadata/page-image.js';
 
+/** Legacy resource URI retained for source compatibility; the page-image tool is now link-only. */
 export const IA_PAGE_IMAGE_UI_RESOURCE_URI = 'ui://internet-archive/page-image-v2.html';
 
-export const iaGetPageImage = appTool('ia_get_page_image', {
-  resourceUri: IA_PAGE_IMAGE_UI_RESOURCE_URI,
-  title: 'Get a Scanned Book Page Image',
+/** Accept only a direct BookReader page URL for the same Archive item. */
+function bookReaderPageIndex(identifier: string, pageUrl: string): number | undefined {
+  try {
+    const url = new URL(pageUrl);
+    if (url.protocol !== 'https:' || url.hostname !== 'archive.org') return undefined;
+    const match = /^\/details\/([^/]+)(?:\/([^/]+))?\/page\/n(\d+)\/mode\/1up\/?$/.exec(
+      url.pathname,
+    );
+    if (!match || decodeURIComponent(match[1] ?? '') !== identifier) return undefined;
+    if (match[2]) {
+      const documentPrefix = decodeURIComponent(match[2]);
+      if (!documentPrefix || documentPrefix.includes('/')) return undefined;
+    }
+    const index = Number(match[3]);
+    return Number.isSafeInteger(index) && index >= 0 ? index : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const iaGetPageImage = tool('ia_get_page_image', {
+  title: 'Get a Direct Link to a Scanned Book Page',
   description:
-    'Fetch one scanned page from an Internet Archive book as a JPEG image content block. The linked ChatGPT UI uploads the original JPEG with window.openai.uploadFile, adds the returned file ID to widgetState.imageIds using setWidgetState, and starts a follow-up vision turn with sendFollowUpMessage. This lets ChatGPT itself inspect the scanned page. If the host does not expose these APIs or upload fails, the UI reports the failure and does not claim visual verification. Use after ia_search_book or ia_search_inside when visual confirmation is needed. Pass the exact scan_leaf_number and the same doc prefix returned by ia_search_inside; also pass bookreader_page_index when available so the fallback opens the correct visible page if scandata suppresses leaves. The default auto source fetches only the requested JP2 ZIP member through Archive ZIP-as-directory conversion (it does not download the whole ZIP), then falls back to BookReader JPEG if that member path is unavailable.',
+    'Use only when the researcher explicitly asks for the page image. Pass the exact page_url returned by ia_search_book or ia_search_inside. The returned page_url opens the exact scanned page immediately in Internet Archive BookReader, where the page text can be read. The separate image_url is a direct link to the JPEG image file itself. It does not download, upload, or analyze the image.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -26,67 +43,29 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
       .trim()
       .min(1, 'Provide an Internet Archive item identifier or archive.org item URL.')
       .describe('Internet Archive item identifier or an archive.org item URL.'),
-    doc: z
+    page_url: z
       .string()
-      .trim()
-      .min(1)
-      .max(300)
-      .refine(isSafeArchivePathComponent, {
-        message: 'The document key must be a single safe BookReader path component.',
-      })
-      .optional()
       .describe(
-        'The exact document prefix used in ia_search_inside (for example, the OCR filename without _djvu.txt). Omit for a single-document item whose key is the item identifier.',
-      ),
-    scan_leaf_number: z
-      .number()
-      .int()
-      .min(0)
-      .describe('The scan_leaf_number returned for the matching page by ia_search_inside.'),
-    bookreader_page_index: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe(
-        'The bookreader_page_index returned by ia_search_inside. Supply it when available for an accurate BookReader fallback if some leaves are suppressed.',
-      ),
-    source: z
-      .enum(['auto', 'jp2', 'bookreader'])
-      .default('auto')
-      .describe(
-        'Image source: auto tries the individual JP2 ZIP member then BookReader fallback; jp2 requires the JP2 route; bookreader uses the pre-rendered JPEG directly.',
+        'Exact HTTPS page_url returned by the book search tool, on archive.org, for the same item identifier. It opens the scanned page directly in BookReader.',
       ),
     bookreader_size: z
       .enum(['small', 'medium', 'large'])
       .default('large')
-      .describe('Requested BookReader fallback size; the default is large.'),
+      .describe('Image size; large is the default.'),
   }),
 
   output: z.object({
     identifier: z.string().describe('Internet Archive item identifier.'),
-    doc: z.string().describe('BookReader document prefix used to resolve the image.'),
-    scan_leaf_number: z.number().describe('Zero-based scan leaf number requested.'),
-    bookreader_page_index: z
-      .number()
-      .optional()
-      .describe('Zero-based visible BookReader page index used by the BookReader fallback.'),
-    image_source: z
-      .enum(['jp2', 'bookreader'])
-      .describe('Which image endpoint supplied the returned JPEG.'),
-    image_url: z.string().describe('Exact archive.org image URL fetched.'),
-    mime_type: z.literal('image/jpeg').describe('MIME type of the image content block.'),
-    size_bytes: z.number().int().describe('JPEG payload size in bytes.'),
-    image_width: z
-      .number()
-      .int()
-      .optional()
-      .describe('JPEG pixel width when present in its SOF marker.'),
-    image_height: z
-      .number()
-      .int()
-      .optional()
-      .describe('JPEG pixel height when present in its SOF marker.'),
+    page_url: z
+      .string()
+      .describe(
+        'Direct HTTPS link that opens the exact scanned page immediately in Internet Archive BookReader, where the page text can be read.',
+      ),
+    image_url: z
+      .string()
+      .describe(
+        'Direct HTTPS URL of the standalone JPEG image file for this page; this is the image file, not the BookReader page-navigation link.',
+      ),
   }),
 
   errors: [
@@ -99,103 +78,48 @@ export const iaGetPageImage = appTool('ia_get_page_image', {
       thrownBy: 'service',
     },
     {
-      reason: 'item_not_found',
-      code: JsonRpcErrorCode.NotFound,
-      when: 'The item does not exist or is dark/restricted in the Internet Archive.',
-      recovery: 'Verify the identifier with ia_search_items or ia_get_item.',
-      severity: 'warning',
-      thrownBy: 'service',
-    },
-    {
-      reason: 'archive_unavailable',
-      code: JsonRpcErrorCode.ServiceUnavailable,
-      when: 'The Archive item file manifest could not be retrieved while checking for a JP2 ZIP.',
-      recovery: 'Retry later or verify the item file manifest with ia_get_item.',
-      severity: 'warning',
-      thrownBy: 'service',
-    },
-    {
-      reason: 'page_image_not_found',
-      code: JsonRpcErrorCode.NotFound,
-      when: 'The requested JP2 archive member is not available and the caller selected the jp2-only source.',
-      recovery:
-        'Use source auto or bookreader, or verify the doc and scan leaf against ia_search_inside.',
-      severity: 'warning',
-      thrownBy: 'service',
-    },
-    {
-      reason: 'page_image_unavailable',
-      code: JsonRpcErrorCode.ServiceUnavailable,
-      when: 'The Archive did not return a valid JPEG page image within the request deadline or image-size limit.',
-      recovery: 'Retry later or use source bookreader if the JP2 image route is unavailable.',
+      reason: 'invalid_page_url',
+      code: JsonRpcErrorCode.InvalidParams,
+      when: 'page_url is not the exact BookReader page URL for the supplied item identifier.',
+      recovery: 'Pass the exact page_url returned by ia_search_book or ia_search_inside.',
       severity: 'warning',
       thrownBy: 'service',
     },
   ],
 
   async handler(input, ctx) {
-    const deadline = startCallDeadline(ctx.signal);
     const item = requireItemReference(input.identifier, ctx);
-    const doc = input.doc || item.identifier;
-    const result = await getArchiveMetadataService().getPageImage(
-      item.identifier,
-      doc,
-      input.scan_leaf_number,
-      input.bookreader_page_index,
-      input.source,
-      input.bookreader_size,
-      ctx,
-      deadline,
-    );
+    const pageIndex = bookReaderPageIndex(item.identifier, input.page_url);
+    if (pageIndex === undefined) {
+      throw new TypeError(
+        'page_url must be the exact BookReader page URL returned for this Internet Archive item.',
+      );
+    }
 
-    // Emit the standard MCP image block; the linked ChatGPT UI uploads it to the ChatGPT file API.
-    ctx.content.image(result.base64, result.mimeType);
-    ctx.log.info('Internet Archive page image fetched', {
+    const pageUrl = input.page_url;
+    const imageUrl = buildBookReaderPageImageUrl(item.identifier, pageIndex, input.bookreader_size);
+
+    ctx.log.info('Internet Archive page-image link constructed', {
       identifier: item.identifier,
-      doc,
-      scanLeafNumber: input.scan_leaf_number,
-      imageSource: result.source,
-      sizeInBytes: result.sizeInBytes,
+      bookReaderPageIndex: pageIndex,
+      size: input.bookreader_size,
     });
 
     return {
       identifier: item.identifier,
-      doc,
-      scan_leaf_number: input.scan_leaf_number,
-      ...(input.bookreader_page_index !== undefined && {
-        bookreader_page_index: input.bookreader_page_index,
-      }),
-      image_source: result.source,
-      image_url: result.url,
-      mime_type: result.mimeType,
-      size_bytes: result.sizeInBytes,
-      ...(result.width !== undefined && { image_width: result.width }),
-      ...(result.height !== undefined && { image_height: result.height }),
+      page_url: pageUrl,
+      image_url: imageUrl,
     };
   },
 
   format: (result) => [
-    { type: 'text', text: JSON.stringify(result) },
     {
       type: 'text',
       text: [
-        `**Book:** ${escapeMarkdownInline(result.identifier)}`,
-        `**Document:** ${escapeMarkdownInline(result.doc)}`,
-        `**Scan leaf:** ${result.scan_leaf_number}`,
-        result.bookreader_page_index !== undefined
-          ? `**BookReader page index:** ${result.bookreader_page_index}`
-          : undefined,
-        `**Image source:** ${result.image_source}`,
-        `**MIME type:** ${result.mime_type}`,
-        `**Image size:** ${result.size_bytes.toLocaleString()} bytes`,
-        result.image_width !== undefined && result.image_height !== undefined
-          ? `**Image dimensions:** ${result.image_width} × ${result.image_height}`
-          : undefined,
-        `**Image URL:** ${result.image_url}`,
-        'The linked ChatGPT UI uploads the JPEG and attaches its file ID to the next model turn with widgetState.imageIds.',
-      ]
-        .filter((line): line is string => line !== undefined)
-        .join(String.fromCharCode(10)),
+        `**الكتاب:** [${result.identifier}](https://archive.org/details/${encodeURIComponent(result.identifier)})`,
+        `**صفحة النص:** [فتح الصفحة المطلوبة مباشرة](${result.page_url})`,
+        `**ملف صورة الصفحة:** [فتح الصورة مباشرة](${result.image_url})`,
+      ].join('\n'),
     },
   ],
 });

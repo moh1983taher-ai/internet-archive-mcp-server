@@ -51,7 +51,7 @@ const sampleResponse = {
 };
 
 describe('iaSearchInside', () => {
-  it('uses the item identifier and infers the document prefix from an OCR-file URL', async () => {
+  it('returns the scan-leaf number and maps it to the accessible BookReader page', async () => {
     mockService.searchInside.mockResolvedValue(sampleResponse);
 
     const input = iaSearchInside.input.parse({
@@ -71,6 +71,7 @@ describe('iaSearchInside', () => {
     expect(result.matches).toHaveLength(1);
     expect(result.truncated).toBe('نعم');
     expect(result.matches[0].pages[0]).toEqual({
+      scan_leaf_number: 14,
       printed_page_number: '12',
       page_url: pageUrl,
     });
@@ -92,16 +93,16 @@ describe('iaSearchInside', () => {
     expect(result.matches).toEqual([]);
   });
 
-  it('renders a direct page link beside the OCR passage and clearly qualifies the page label', () => {
+  it('renders the sequential page number, its warning, and the direct scan link', () => {
     const output = {
       identifier: 'book_identifier',
-      query: 'the phrase',
       truncated: 'نعم',
       matches: [
         {
           text: 'A line with the phrase inside it.',
           pages: [
             {
+              scan_leaf_number: 14,
               printed_page_number: '12',
               page_url: pageUrl,
             },
@@ -109,24 +110,25 @@ describe('iaSearchInside', () => {
         },
         {
           text: 'A second occurrence.',
-          pages: [{}],
+          pages: [{ scan_leaf_number: 28 }],
         },
       ],
     };
     const rendered = iaSearchInside.format!(output)
-      .map((b) => b.text ?? '')
+      .map((block) => block.text ?? '')
       .join('\n');
 
-    expect(rendered).toContain('A line with the phrase inside it.');
-    expect(rendered).toContain(`[12](${pageUrl})`);
-    expect(rendered).toContain('لم يُتحقق منه بصريًا');
+    expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 14');
+    expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
+    expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف:** 12');
+    expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(rendered).not.toContain('Word boxes');
     expect(rendered).not.toContain('2134 × 3328');
     expect(rendered).not.toContain('BookReader index');
     expect(rendered).toContain('هل توجد نتائج إضافية؟** نعم');
   });
 
-  it('passes the compact response through the complete MCP tool contract', async () => {
+  it('passes the complete MCP tool contract', async () => {
     mockService.searchInside.mockResolvedValue(sampleResponse);
 
     const result = await runToolContract(iaSearchInside, {
@@ -139,8 +141,9 @@ describe('iaSearchInside', () => {
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
       .join('\n');
-    expect(content).toContain(`[12](${pageUrl})`);
-    expect(content).toContain('لم يُتحقق منه بصريًا');
+    expect(content).toContain('**رقم الصفحة (وفق التسلسل):** 14');
+    expect(content).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
+    expect(content).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(content).not.toContain('Word boxes');
   });
 });

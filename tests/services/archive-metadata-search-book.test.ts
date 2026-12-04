@@ -49,7 +49,9 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
               { name: 'شرح مختصر القدوري ج 2_djvu.txt', format: 'DjVuTXT' },
               { name: 'تقريب الغريب _djvu.txt', format: 'DjVuTXT' },
               { name: 'cover.pdf', format: 'Text PDF' },
-              { name: 'شرح مختصر القدوري_scandata.xml', format: 'Scandata' },
+              { name: 'شرح مختصر القدوري ج 1_scandata.xml', format: 'Scandata' },
+              { name: 'شرح مختصر القدوري ج 2_scandata.xml', format: 'Scandata' },
+              { name: 'تقريب الغريب _scandata.xml', format: 'Scandata' },
             ],
           }),
         );
@@ -62,7 +64,7 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
             matches: [
               {
                 text: `OCR passage from ${doc} {{{target phrase}}}.`,
-                par: [{ page: doc.includes('ج 1') ? 2 : 3, boxes: [] }],
+                par: [{ page: doc.includes('ج 1') || doc.includes('ج 2') ? 2 : 3, boxes: [] }],
               },
             ],
           })});`,
@@ -70,11 +72,13 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
       }
 
       if (url.pathname.endsWith('_scandata.xml')) {
+        const doc = decodeURIComponent(url.pathname.split('/').pop() ?? '');
+        const printed = doc.includes('ج 2') ? '29' : '17';
         return response(`<book><pageData>
           <page leafNum="0"><pageNumber></pageNumber></page>
           <page leafNum="1"><pageNumber></pageNumber></page>
-          <page leafNum="2"><pageNumber>17</pageNumber></page>
-          <page leafNum="3"><pageNumber>29</pageNumber></page>
+          <page leafNum="2"><pageNumber>${printed}</pageNumber></page>
+          <page leafNum="3"><pageNumber>44</pageNumber></page>
         </pageData></book>`);
       }
 
@@ -104,9 +108,13 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
       query: 'target phrase',
       pages: [{ page: 2, bookReaderIndex: 2, printedPageNumber: '17' }],
     });
+    expect(result.matches.find((match) => match.doc === 'شرح مختصر القدوري ج 2')).toMatchObject({
+      doc: 'شرح مختصر القدوري ج 2',
+      pages: [{ page: 2, bookReaderIndex: 2, printedPageNumber: '29' }],
+    });
     expect(result.matches.some((match) => match.doc === 'تقريب الغريب ')).toBe(true);
     expect(new Set(result.matches.map((match) => match.doc)).size).toBe(3);
-    expect(fetchWithTimeout).toHaveBeenCalledTimes(1 + 6 + 1);
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(1 + 6 + 3);
   });
 
   it('fails clearly when the item has no searchable OCR documents', async () => {
