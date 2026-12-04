@@ -118,7 +118,8 @@ describe('iaSearchInside', () => {
       .map((block) => block.text ?? '')
       .join('\n');
 
-    expect(rendered).toContain(`**رقم الصفحة (وفق التسلسل):** [14](${pageUrl})`);
+    expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 14');
+    expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
     expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف: 12');
     expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(rendered).not.toContain('Word boxes');
@@ -140,7 +141,8 @@ describe('iaSearchInside', () => {
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
       .join('\n');
-    expect(content).toContain(`[14](${pageUrl})`);
+    expect(content).toContain('**رقم الصفحة (وفق التسلسل):** 14');
+    expect(content).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
     expect(content).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(content).not.toContain('Word boxes');
   });
