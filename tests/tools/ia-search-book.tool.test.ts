@@ -74,6 +74,7 @@ describe('iaSearchBook', () => {
           pages: [
             {
               scan_leaf_number: 159,
+              page_index_source: 'hocr_pageindex',
               printed_page_number: '160',
               page_url: pageUrl,
             },
@@ -148,6 +149,7 @@ describe('iaSearchBook', () => {
     expect(rendered).toContain('**ملف OCR / المجلد:** volume 2');
     expect(rendered).toContain('**رقم الورقة التسلسلي:** 159');
     expect(rendered).toContain('**رقم الصفحة المسجل في بيانات الأرشيف:** 160');
+    expect(rendered).toContain('page_index_source):** hocr_pageindex');
     expect(rendered).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
     expect(rendered).toContain('ليست تحققًا بصريًا');
     expect(rendered).not.toContain('BookReader index');
