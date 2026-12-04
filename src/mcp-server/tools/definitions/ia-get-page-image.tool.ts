@@ -8,6 +8,9 @@ import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { requireItemReference } from '@/services/archive-metadata/item-reference.js';
 import { buildBookReaderPageImageUrl } from '@/services/archive-metadata/page-image.js';
 
+/** Legacy resource URI retained for source compatibility; the page-image tool is now link-only. */
+export const IA_PAGE_IMAGE_UI_RESOURCE_URI = 'ui://internet-archive/page-image-v2.html';
+
 /** Accept only a direct BookReader page URL for the same Archive item. */
 function bookReaderPageIndex(identifier: string, pageUrl: string): number | undefined {
   try {
@@ -65,7 +68,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       when: 'page_url is not the exact BookReader page URL for the supplied item identifier.',
       recovery: 'Pass the exact page_url returned by ia_search_book or ia_search_inside.',
       severity: 'warning',
-      thrownBy: 'caller',
+      thrownBy: 'service',
     },
   ],
 
