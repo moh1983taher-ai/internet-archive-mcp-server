@@ -215,7 +215,7 @@ export const iaSearchBook = tool('ia_search_book', {
             page.page_index_source === 'hocr_pageindex'
               ? 'مطابقة موضع النص مع فهرس الصفحات'
               : 'بيانات خدمة البحث داخل الأرشيف';
-          lines.push(`**مصدر تحديد موضع الورقة:** ${sourceLabel}.`);
+          lines.push(`**مصدر تحديد موضع الورقة (page_index_source):** ${page.page_index_source} — ${sourceLabel}.`);
         }
         lines.push(
           '_تنبيه: رقم الورقة التسلسلي ليس رقم الصفحة المطبوع، والتسمية المسجلة في بيانات الأرشيف ليست تحققًا بصريًا من الصفحة._',
