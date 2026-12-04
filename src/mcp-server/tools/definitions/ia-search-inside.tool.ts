@@ -213,6 +213,6 @@ export const iaSearchInside = tool('ia_search_inside', {
     if (result.api_error) {
       lines.push('', `**تنبيه من خدمة الأرشيف:** ${escapeMarkdownInline(result.api_error)}`);
     }
-    return [{ type: 'text', text: lines.join('\\n') }];
+    return [{ type: 'text', text: lines.join('\n') }];
   },
 });
