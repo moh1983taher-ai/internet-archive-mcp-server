@@ -13,9 +13,7 @@ import { startCallDeadline } from '@/services/call-deadline.js';
 /** Accept either an OCR document key or its manifest filename. */
 function documentKey(value: string): string {
   const name = value.split('/').at(-1) ?? value;
-  return name
-    .replace(/_(?:djvu|abbyy)\.(?:txt|xml|gz)$/i, '')
-    .replace(/\.(?:txt|xml|gz)$/i, '');
+  return name.replace(/_(?:djvu|abbyy)\.(?:txt|xml|gz)$/i, '').replace(/\.(?:txt|xml|gz)$/i, '');
 }
 
 const pageSchema = z
@@ -29,15 +27,21 @@ const pageSchema = z
     page_index_source: z
       .enum(['hocr_pageindex', 'inside_api'])
       .optional()
-      .describe('Whether the scan leaf came from hOCR text-offset mapping or Search Inside fallback data.'),
+      .describe(
+        'Whether the scan leaf came from hOCR text-offset mapping or Search Inside fallback data.',
+      ),
     printed_page_number: z
       .string()
       .optional()
-      .describe('Page label recorded in the volume-specific scandata.xml; Archive metadata, not visual verification.'),
+      .describe(
+        'Page label recorded in the volume-specific scandata.xml; Archive metadata, not visual verification.',
+      ),
     page_url: z
       .string()
       .optional()
-      .describe('Exact direct link to the BookReader page containing this OCR match. Use this URL as returned; do not reconstruct it.'),
+      .describe(
+        'Exact direct link to the BookReader page containing this OCR match. Use this URL as returned; do not reconstruct it.',
+      ),
   })
   .describe('Exact page location for one matching OCR passage.');
 
@@ -60,32 +64,42 @@ export const iaSearchBook = tool('ia_search_book', {
       .string()
       .trim()
       .min(1, 'Provide an Internet Archive item identifier or archive.org item URL.')
-      .describe('Internet Archive item identifier, archive.org item URL, or /download/ URL naming an OCR file.'),
+      .describe(
+        'Internet Archive item identifier, archive.org item URL, or /download/ URL naming an OCR file.',
+      ),
     query: z
       .string()
       .trim()
       .min(1, 'The search phrase must not be blank.')
       .max(500)
-      .describe('The phrase to search in the selected OCR document or across the book’s OCR volumes.'),
+      .describe(
+        'The phrase to search in the selected OCR document or across the book’s OCR volumes.',
+      ),
     doc: z
       .string()
       .trim()
       .min(1)
       .max(300)
       .optional()
-      .describe('Optional OCR document key or manifest filename. When supplied, search only that document; when omitted, search all OCR documents up to max_documents.'),
+      .describe(
+        'Optional OCR document key or manifest filename. When supplied, search only that document; when omitted, search all OCR documents up to max_documents.',
+      ),
     alternate_queries: z
       .array(z.string().trim().min(1).max(500))
       .max(3)
       .default([])
-      .describe('Optional alternate phrasings. Each adds another search; omit unless the primary phrase is insufficient.'),
+      .describe(
+        'Optional alternate phrasings. Each adds another search; omit unless the primary phrase is insufficient.',
+      ),
     max_documents: z
       .number()
       .int()
       .min(1)
       .max(30)
       .default(20)
-      .describe('Maximum OCR documents to search when doc is omitted (default 20; sorted naturally by document name).'),
+      .describe(
+        'Maximum OCR documents to search when doc is omitted (default 20; sorted naturally by document name).',
+      ),
     max_matches: z
       .number()
       .int()
@@ -96,7 +110,9 @@ export const iaSearchBook = tool('ia_search_book', {
   }),
 
   output: z.object({
-    matches: z.array(matchSchema).describe('OCR passages linked to their source document and exact pages.'),
+    matches: z
+      .array(matchSchema)
+      .describe('OCR passages linked to their source document and exact pages.'),
     search_incomplete: z
       .enum(['نعم', 'لا'])
       .describe('نعم when one or more OCR documents were not searched successfully; otherwise لا.'),
@@ -134,7 +150,8 @@ export const iaSearchBook = tool('ia_search_book', {
       reason: 'ocr_document_not_found',
       code: JsonRpcErrorCode.NotFound,
       when: 'The supplied doc key or filename does not identify an accessible OCR document in this item.',
-      recovery: 'Use the OCR document key or filename shown in ia_get_item, or omit doc to search all OCR documents.',
+      recovery:
+        'Use the OCR document key or filename shown in ia_get_item, or omit doc to search all OCR documents.',
       severity: 'warning',
       thrownBy: 'service',
     },
@@ -215,7 +232,9 @@ export const iaSearchBook = tool('ia_search_book', {
             page.page_index_source === 'hocr_pageindex'
               ? 'مطابقة موضع النص مع فهرس الصفحات'
               : 'بيانات خدمة البحث داخل الأرشيف';
-          lines.push(`**مصدر تحديد موضع الورقة (page_index_source):** ${page.page_index_source} — ${sourceLabel}.`);
+          lines.push(
+            `**مصدر تحديد موضع الورقة (page_index_source):** ${page.page_index_source} — ${sourceLabel}.`,
+          );
         }
         lines.push(
           '_تنبيه: رقم الورقة التسلسلي ليس رقم الصفحة المطبوع، والتسمية المسجلة في بيانات الأرشيف ليست تحققًا بصريًا من الصفحة._',

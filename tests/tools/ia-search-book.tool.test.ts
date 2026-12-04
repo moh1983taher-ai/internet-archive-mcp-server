@@ -152,7 +152,7 @@ describe('iaSearchBook', () => {
     expect(rendered).toContain('**رقم الورقة التسلسلي:** 159');
     expect(rendered).toContain('**رقم الصفحة المسجل في بيانات الأرشيف:** 160');
     expect(rendered).toContain('page_index_source):** hocr_pageindex');
-    expect(rendered).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
+    expect(rendered).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
     expect(rendered).toContain('ليست تحققًا بصريًا');
     expect(rendered).not.toContain('BookReader index');
     expect(rendered).not.toContain('Dimensions');
@@ -174,7 +174,7 @@ describe('iaSearchBook', () => {
       .join('\n');
 
     expect(rendered).toContain('**رقم الورقة التسلسلي:** 6');
-    expect(rendered).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
+    expect(rendered).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
   });
 
   it('reports incomplete OCR coverage without hiding that more matches may exist', () => {
@@ -203,7 +203,7 @@ describe('iaSearchBook', () => {
       .map((block) => block.text)
       .join('\n');
     expect(content).toContain('**رقم الورقة التسلسلي:** 159');
-    expect(content).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
+    expect(content).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
     expect(content).toContain('volume 2');
   });
 });

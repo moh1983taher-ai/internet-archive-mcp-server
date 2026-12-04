@@ -158,7 +158,7 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
             '</pageData></book>',
         );
       }
-      throw new Error('Unexpected request: ' + input);
+      throw new Error(`Unexpected request: ${input}`);
     });
 
     const result = await buildService().searchInsideBook(

@@ -8,12 +8,12 @@ import { createApp } from '@cyanheads/mcp-ts-core';
 import { allPromptDefinitions } from './mcp-server/prompts/definitions/index.js';
 import { iaItemResource } from './mcp-server/resources/definitions/index.js';
 import {
+  iaFindSnapshots,
+  iaGetItem,
+  iaGetSnapshot,
+  iaGetText,
   iaSearchBook,
   iaSearchItems,
-  iaGetItem,
-  iaGetText,
-  iaFindSnapshots,
-  iaGetSnapshot,
 } from './mcp-server/tools/definitions/index.js';
 import { initArchiveMetadataService } from './services/archive-metadata/archive-metadata-service.js';
 import { initArchiveSearchService } from './services/archive-search/archive-search-service.js';
@@ -28,14 +28,7 @@ await createApp({
    * value; a deployment that sets it explicitly still wins.
    */
   sessionMode: 'stateless',
-  tools: [
-    iaSearchBook,
-    iaSearchItems,
-    iaGetItem,
-    iaGetText,
-    iaFindSnapshots,
-    iaGetSnapshot,
-  ],
+  tools: [iaSearchBook, iaSearchItems, iaGetItem, iaGetText, iaFindSnapshots, iaGetSnapshot],
   resources: [iaItemResource],
   prompts: allPromptDefinitions,
   skills: 'skills',

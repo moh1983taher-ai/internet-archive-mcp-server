@@ -384,25 +384,26 @@ export class ArchiveMetadataService {
 
     const requestedDocument = selectedDocument?.trim();
     const matchedDocument = requestedDocument
-      ? routing.documents.find((document) => document.toLowerCase() === requestedDocument.toLowerCase())
+      ? routing.documents.find(
+          (document) => document.toLowerCase() === requestedDocument.toLowerCase(),
+        )
       : undefined;
 
     if (requestedDocument && !matchedDocument) {
-      throw notFound(
-        `OCR document "${requestedDocument}" was not found in item "${identifier}".`,
-        {
-          reason: 'ocr_document_not_found',
-          identifier,
-          document: requestedDocument,
-          available_documents: routing.documents.slice(0, 20),
-          recovery: {
-            hint: 'Use a document key matching the manifest filename before _djvu.txt or _abbyy.gz, or omit doc to search all OCR documents.',
-          },
+      throw notFound(`OCR document "${requestedDocument}" was not found in item "${identifier}".`, {
+        reason: 'ocr_document_not_found',
+        identifier,
+        document: requestedDocument,
+        available_documents: routing.documents.slice(0, 20),
+        recovery: {
+          hint: 'Use a document key matching the manifest filename before _djvu.txt or _abbyy.gz, or omit doc to search all OCR documents.',
         },
-      );
+      });
     }
 
-    const documents = matchedDocument ? [matchedDocument] : routing.documents.slice(0, maxDocuments);
+    const documents = matchedDocument
+      ? [matchedDocument]
+      : routing.documents.slice(0, maxDocuments);
     const queries = [...new Set(queryVariants.map((value) => value.trim()).filter(Boolean))];
     const tasks = queries.flatMap((query) => documents.map((doc) => ({ doc, query })));
     const taskResults: Array<
