@@ -34,7 +34,7 @@ const insideSearchPageSchema = z
     page_url: z
       .string()
       .optional()
-      .describe('Direct BookReader link to the exact page containing the OCR match.'),
+      .describe('Direct link to the exact Internet Archive BookReader page containing the OCR match. Opening this link navigates immediately to that scanned page, not merely to the book's general page.'),
   })
   .describe('Exact page location for one matching OCR passage.');
 
@@ -51,7 +51,7 @@ const insideSearchMatchSchema = z
 
 export const iaSearchInside = tool('ia_search_inside', {
   title: 'Search Inside an Internet Archive Book',
-  description: `Search one Internet Archive OCR document with inside.php. Returns the matching OCR text, sequential scan-leaf number as a provisional page number, and direct BookReader page link. Clearly tell the user to verify the number against the printed page. The page label in scandata.xml may also be returned as a secondary Archive metadata reference. Do not retrieve page images unless the researcher explicitly asks; then call ia_get_page_image with the exact page_url. For multi-volume books, prefer ia_search_book; use this tool only when the relevant OCR document is already known. The document key defaults to the item identifier; for a multi-document item, pass doc as the BookReader document prefix. The query is sent as a phrase search unless already enclosed in double quotes.`,
+  description: `Search one Internet Archive OCR document with inside.php. Returns the matching OCR text, sequential scan-leaf number as a provisional page number, and a direct BookReader link that opens immediately at the exact scanned page containing the match. Clearly tell the user to verify the number against the printed page. The page label in scandata.xml may also be returned as a secondary Archive metadata reference. Do not retrieve page images unless the researcher explicitly asks; then call ia_get_page_image with the exact page_url. For multi-volume books, prefer ia_search_book; use this tool only when the relevant OCR document is already known. The document key defaults to the item identifier; for a multi-document item, pass doc as the BookReader document prefix. The query is sent as a phrase search unless already enclosed in double quotes.`,
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
