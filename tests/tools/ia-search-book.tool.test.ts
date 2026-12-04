@@ -136,7 +136,9 @@ describe('iaSearchBook', () => {
       matches: [],
       search_incomplete: 'نعم',
       truncated: 'لا',
-    }).map((block) => block.text ?? '').join('\n');
+    })
+      .map((block) => block.text ?? '')
+      .join('\n');
 
     expect(rendered).toContain('هل البحث غير مكتمل؟** نعم');
     expect(rendered).toContain('هل توجد نتائج إضافية؟** لا');
