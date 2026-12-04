@@ -101,7 +101,8 @@ describe('iaSearchBook', () => {
       truncated: 'لا',
     }).map((block) => block.text ?? '').join('\n');
 
-    expect(rendered).toContain(`**رقم الصفحة (وفق التسلسل):** [159](${pageUrl})`);
+    expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 159');
+    expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
     expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف: 160');
     expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(rendered).not.toContain('volume 2');
@@ -121,7 +122,8 @@ describe('iaSearchBook', () => {
       truncated: 'لا',
     }).map((block) => block.text ?? '').join('\n');
 
-    expect(rendered).toContain(`**رقم الصفحة (وفق التسلسل):** [6](${pageUrl})`);
+    expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 6');
+    expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
     expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
   });
 
@@ -148,7 +150,8 @@ describe('iaSearchBook', () => {
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
       .join('\n');
-    expect(text).toContain(`[159](${pageUrl})`);
+    expect(text).toContain('**رقم الصفحة (وفق التسلسل):** 159');
+    expect(text).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
     expect(text).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(text).not.toContain('volume 2');
   });
