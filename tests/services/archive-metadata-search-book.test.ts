@@ -64,7 +64,7 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
             matches: [
               {
                 text: `OCR passage from ${doc} {{{target phrase}}}.`,
-                par: [{ page: doc.includes('ج 1') ? 2 : 3, boxes: [] }],
+                par: [{ page: doc.includes('ج 1') || doc.includes('ج 2') ? 2 : 3, boxes: [] }],
               },
             ],
           })});`,
@@ -110,7 +110,7 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
     });
     expect(result.matches.find((match) => match.doc === 'شرح مختصر القدوري ج 2')).toMatchObject({
       doc: 'شرح مختصر القدوري ج 2',
-      pages: [{ page: 3, bookReaderIndex: 3, printedPageNumber: '29' }],
+      pages: [{ page: 2, bookReaderIndex: 2, printedPageNumber: '29' }],
     });
     expect(result.matches.some((match) => match.doc === 'تقريب الغريب ')).toBe(true);
     expect(new Set(result.matches.map((match) => match.doc)).size).toBe(3);
