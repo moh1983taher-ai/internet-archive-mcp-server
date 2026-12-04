@@ -106,13 +106,108 @@ def read_printed_number(image):
             "evidence": evidence}
 
 
+
+def diagnostic_pass(image, language, psm, digits=False):
+    data = io.BytesIO()
+    image.save(data, format="PNG")
+    command = ["tesseract", "stdin", "stdout", "-l", language, "--psm", str(psm)]
+    if digits:
+        command += ["-c", "tessedit_char_whitelist=0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"]
+    run = subprocess.run(
+        command + ["tsv"], input=data.getvalue(), capture_output=True,
+        timeout=12, check=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+    )
+    words = []
+    for row in csv.DictReader(io.StringIO(run.stdout.decode("utf-8")), delimiter="\t"):
+        if row.get("level") == "5" and row.get("text", "").strip():
+            words.append({"text": row["text"], "confidence": float(row["conf"]),
+                          "box": [int(row[k]) for k in ("left", "top", "width", "height")],
+                          "line": [int(row[k]) for k in ("block_num", "par_num", "line_num")]})
+    return {"language": language, "psm": psm, "digits_only": digits,
+            "size": list(image.size), "words": words}
+
+
+def diagnose_page(image, leaf, expected):
+    image = ImageOps.autocontrast(ImageOps.exif_transpose(image).convert("L"))
+    width, height = image.size
+    cases = []
+    # Repeat original settings exactly, then retain original scale and enlarge
+    # a wider strip and central footer/header. Diagnostic only: do not accept
+    # numbers from these additional passes as verified page numbers.
+    for name, box in [
+        ("top12", (0, 0, width, int(height * .12))),
+        ("bottom12", (0, int(height * .88), width, height)),
+        ("top20", (0, 0, width, int(height * .20))),
+        ("bottom20", (0, int(height * .80), width, height)),
+        ("top_center", (int(width * .32), 0, int(width * .68), int(height * .20))),
+        ("bottom_center", (int(width * .32), int(height * .80), int(width * .68), height)),
+    ]:
+        crop = image.crop(box)
+        if name.endswith("12"):
+            if crop.width > 2400:
+                crop = crop.resize((2400, round(crop.height * 2400 / crop.width)),
+                                   Image.Resampling.LANCZOS)
+            settings = [("ara+eng", 11, False), ("eng+ara", 6, False)]
+        elif name.endswith("20"):
+            settings = [("ara+eng", 11, False)]
+        else:
+            crop = crop.resize((crop.width * 2, crop.height * 2), Image.Resampling.LANCZOS)
+            settings = [("ara", 11, False), ("ara+eng", 11, True)]
+        for lang, psm, digits in settings:
+            try:
+                result = diagnostic_pass(crop, lang, psm, digits)
+                groups = defaultdict(list)
+                for word in result["words"]:
+                    groups[tuple(word["line"])].append(word)
+                result["numeric_tokens"] = [
+                    w for w in result["words"] if normalize_number(w["text"]) is not None
+                ]
+                result["isolated_numeric_lines"] = [
+                    {"text": " ".join(w["text"] for w in group),
+                     "confidence": min(w["confidence"] for w in group)}
+                    for group in groups.values()
+                    if normalize_number(" ".join(w["text"] for w in group)) is not None
+                ]
+                # Keep full raw OCR in a report but concise diagnostic lines on stdout.
+                result["expected_token_found"] = any(
+                    normalize_number(w["text"]) == expected for w in result["words"]
+                )
+                print(json.dumps({"leaf": leaf, "expected": expected, "crop": name,
+                                  "size": result["size"], "language": lang, "psm": psm,
+                                  "digits_only": digits, "tokens": result["numeric_tokens"],
+                                  "isolated_lines": result["isolated_numeric_lines"],
+                                  "expected_token_found": result["expected_token_found"],
+                                  "raw_preview": " ".join(w["text"] for w in result["words"])[:240]},
+                                 ensure_ascii=False), flush=True)
+                cases.append({"crop": name, "original_box": box, **result})
+            except Exception as error:
+                cases.append({"crop": name, "error": str(error)})
+    return {"leaf": leaf, "expected": expected, "image_size": [width, height], "passes": cases}
+
+def run_diagnostics():
+    results = []
+    for leaf, expected in [(311, "312"), (312, "313"), (490, "491")]:
+        try:
+            image = archive_image("1_20240526_20240526_1353", "شرح مختصر القدوري ج 2", leaf)
+            print(json.dumps({"leaf": leaf, "source_size": list(image.size)}, ensure_ascii=False), flush=True)
+            results.append(diagnose_page(image, leaf, expected))
+        except Exception as error:
+            results.append({"leaf": leaf, "error": str(error)})
+    with open("page-ocr-diagnostics.json", "w", encoding="utf-8") as report:
+        json.dump(results, report, ensure_ascii=False, indent=2)
+    return 0 if all("passes" in result for result in results) else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--image", help="Local page image")
     source.add_argument("--archive", nargs=3, metavar=("IDENTIFIER", "DOCUMENT", "LEAF"))
     source.add_argument("--benchmark", action="store_true", help="Test three previously checked pages")
+    source.add_argument("--diagnose", action="store_true", help="Inspect raw OCR and crop variants")
     args = parser.parse_args()
+    if args.diagnose:
+        return run_diagnostics()
     if args.benchmark:
         identifier = "1_20240526_20240526_1353"
         document = "شرح مختصر القدوري ج 2"
