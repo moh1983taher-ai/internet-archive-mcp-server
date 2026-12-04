@@ -49,7 +49,9 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
               { name: 'شرح مختصر القدوري ج 2_djvu.txt', format: 'DjVuTXT' },
               { name: 'تقريب الغريب _djvu.txt', format: 'DjVuTXT' },
               { name: 'cover.pdf', format: 'Text PDF' },
-              { name: 'شرح مختصر القدوري_scandata.xml', format: 'Scandata' },
+              { name: 'شرح مختصر القدوري ج 1_scandata.xml', format: 'Scandata' },
+              { name: 'شرح مختصر القدوري ج 2_scandata.xml', format: 'Scandata' },
+              { name: 'تقريب الغريب _scandata.xml', format: 'Scandata' },
             ],
           }),
         );
@@ -70,11 +72,13 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
       }
 
       if (url.pathname.endsWith('_scandata.xml')) {
+        const doc = decodeURIComponent(url.pathname.split('/').pop() ?? '');
+        const printed = doc.includes('ج 2') ? '29' : '17';
         return response(`<book><pageData>
           <page leafNum="0"><pageNumber></pageNumber></page>
           <page leafNum="1"><pageNumber></pageNumber></page>
-          <page leafNum="2"><pageNumber>17</pageNumber></page>
-          <page leafNum="3"><pageNumber>29</pageNumber></page>
+          <page leafNum="2"><pageNumber>${printed}</pageNumber></page>
+          <page leafNum="3"><pageNumber>44</pageNumber></page>
         </pageData></book>`);
       }
 

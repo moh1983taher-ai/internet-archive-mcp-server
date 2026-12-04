@@ -51,6 +51,7 @@ describe('ArchiveMetadataService hOCR page-index resolution', () => {
             { name: 'volume 2_djvu.txt', format: 'DjVuTXT' },
             { name: 'volume 2_hocr_searchtext.txt.gz', format: 'OCR Search Text' },
             { name: 'volume 2_hocr_pageindex.json.gz', format: 'OCR Page Index' },
+            { name: 'volume 1_scandata.xml', format: 'Scandata' },
             { name: 'volume 2_scandata.xml', format: 'Scandata' },
           ],
         }));
