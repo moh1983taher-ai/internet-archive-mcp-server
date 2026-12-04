@@ -34,6 +34,7 @@ const sampleResponse = {
         {
           page: 159,
           bookReaderIndex: 159,
+          pageIndexSource: 'hocr_pageindex',
           printedPageNumber: '160',
           pageUrl,
           pageWidth: 1389,
@@ -134,6 +135,7 @@ describe('iaSearchBook', () => {
           pages: [
             {
               scan_leaf_number: 159,
+              page_index_source: 'hocr_pageindex',
               printed_page_number: '160',
               page_url: pageUrl,
             },
