@@ -103,7 +103,7 @@ describe('iaSearchBook', () => {
 
     expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 159');
     expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);
-    expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف: 160');
+    expect(rendered).toContain('للمقارنة، رقم الصفحة في بيانات الأرشيف:** 160');
     expect(rendered).toContain('يجب التأكد من مطابقته للرقم المطبوع');
     expect(rendered).not.toContain('volume 2');
     expect(rendered).not.toContain('BookReader index');
