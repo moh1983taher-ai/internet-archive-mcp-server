@@ -1,0 +1,37 @@
+name: Printed page OCR experiment
+
+on:
+  pull_request:
+    paths:
+      - experiments/printed_page_ocr.py
+      - .github/workflows/printed-page-ocr-experiment.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install experimental OCR dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng python3-pil
+      - name: Check script and Arabic-Indic digit normalization
+        run: |
+          /usr/bin/python3 -m py_compile experiments/printed_page_ocr.py
+          /usr/bin/python3 -c "from experiments.printed_page_ocr import normalize_number as n; assert n('٤٩١') == '491'; assert n('۳۱۲') == '312'; assert n('313') == '313'; assert n('نص 491') is None"
+      - name: Benchmark three known scanned pages
+        run: |
+          set -o pipefail
+          /usr/bin/python3 experiments/printed_page_ocr.py --benchmark | tee page-ocr-report.json
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: printed-page-ocr-report
+          path: page-ocr-report.json
+          if-no-files-found: warn
