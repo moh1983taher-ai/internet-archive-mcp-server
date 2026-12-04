@@ -122,7 +122,9 @@ describe('iaSearchBook', () => {
       ],
       search_incomplete: 'لا',
       truncated: 'لا',
-    }).map((block) => block.text ?? '').join('\n');
+    })
+      .map((block) => block.text ?? '')
+      .join('\n');
 
     expect(rendered).toContain('**رقم الصفحة (وفق التسلسل):** 6');
     expect(rendered).toContain(`[فتح الصفحة مباشرة](${pageUrl})`);

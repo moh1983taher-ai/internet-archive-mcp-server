@@ -482,18 +482,25 @@ export class ArchiveMetadataService {
         } catch (err) {
           if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
           ctx.log.warning('Could not resolve OCR matches against the hOCR page index', {
-            identifier, doc, error: err instanceof Error ? err.message : String(err),
+            identifier,
+            doc,
+            error: err instanceof Error ? err.message : String(err),
           });
         }
         try {
           const pageMap = await this.readDocumentScanPageMap(
-            identifier, sidecars?.scanData, ctx, deadline,
+            identifier,
+            sidecars?.scanData,
+            ctx,
+            deadline,
           );
           if (pageMap) scanPageMapsByDocument.set(doc, pageMap);
         } catch (err) {
           if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
           ctx.log.warning('Could not resolve book-search leaves against volume scandata', {
-            identifier, doc, scanDataFile: sidecars?.scanData,
+            identifier,
+            doc,
+            scanDataFile: sidecars?.scanData,
             error: err instanceof Error ? err.message : String(err),
           });
         }
@@ -644,7 +651,12 @@ export class ArchiveMetadataService {
     try {
       const hocr = await this.readHocrPageIndex(identifier, routing.hocrFiles, ctx, deadline);
       if (hocr) {
-        indexedSearchResult = attachHocrPageIndexes(searchResult, hocr.searchText, hocr.pageRanges, query);
+        indexedSearchResult = attachHocrPageIndexes(
+          searchResult,
+          hocr.searchText,
+          hocr.pageRanges,
+          query,
+        );
       }
     } catch (err) {
       if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
@@ -661,7 +673,10 @@ export class ArchiveMetadataService {
     }
     try {
       const pageMap = await this.readDocumentScanPageMap(
-        identifier, routing.hocrFiles.scanData, ctx, deadline,
+        identifier,
+        routing.hocrFiles.scanData,
+        ctx,
+        deadline,
       );
       return pageMap
         ? attachScanPageReferences(indexedSearchResult, pageMap, identifier, doc)
@@ -669,7 +684,9 @@ export class ArchiveMetadataService {
     } catch (err) {
       if (ctx.signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
       ctx.log.warning('Could not resolve Search Inside leaves against volume scandata', {
-        identifier, doc, scanDataFile: routing.hocrFiles.scanData,
+        identifier,
+        doc,
+        scanDataFile: routing.hocrFiles.scanData,
         error: err instanceof Error ? err.message : String(err),
       });
       return { ...indexedSearchResult, scanDataStatus: 'unavailable' };
