@@ -194,6 +194,8 @@ export const iaSearchInside = tool('ia_search_inside', {
 
         if (page.page_index_source === 'hocr_pageindex') {
           lines.push('**مصدر تحديد موضع الورقة:** مطابقة موضع النص مع فهرس الصفحات.');
+        } else if (page.page_index_source === 'inside_api') {
+          lines.push('**مصدر تحديد موضع الورقة:** رقم الورقة الذي أعادته خدمة البحث داخل الأرشيف.');
         }
         if (page.printed_page_number && page.scan_leaf_number !== undefined) {
           lines.push(`**للمقارنة، رقم الصفحة في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`);
