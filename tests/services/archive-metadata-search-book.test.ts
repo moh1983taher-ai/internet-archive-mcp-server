@@ -260,9 +260,7 @@ describe('ArchiveMetadataService.searchInsideBook', () => {
       ),
     ).toHaveLength(2);
     expect(
-      fetchWithTimeout.mock.calls.filter(([input]) =>
-        String(input).endsWith('_scandata.xml'),
-      ),
+      fetchWithTimeout.mock.calls.filter(([input]) => String(input).endsWith('_scandata.xml')),
     ).toHaveLength(1);
   });
 
