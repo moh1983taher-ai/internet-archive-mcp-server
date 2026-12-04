@@ -180,11 +180,7 @@ export const iaSearchInside = tool('ia_search_inside', {
         lines.push('', '**النص المطابق في OCR:**', escapeMarkdownInline(match.text));
         if (page.scan_leaf_number !== undefined) {
           const number = String(page.scan_leaf_number);
-          lines.push(
-            page.page_url
-              ? `**رقم الصفحة (وفق التسلسل):** [${number}](${page.page_url})`
-              : `**رقم الصفحة (وفق التسلسل):** ${number}`,
-          );
+          lines.push(`**رقم الصفحة (وفق التسلسل):** ${number}`);
         } else if (page.printed_page_number) {
           lines.push(`**رقم الصفحة المسجل في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`);
         } else {
