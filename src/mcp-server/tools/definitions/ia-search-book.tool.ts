@@ -12,6 +12,12 @@ import { startCallDeadline } from '@/services/call-deadline.js';
 
 const pageSchema = z
   .object({
+    scan_leaf_number: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Sequential scan-leaf number, returned as a provisional page number that must be checked against the printed page.'),
     printed_page_number: z
       .string()
       .optional()
@@ -35,7 +41,7 @@ const matchSchema = z
 export const iaSearchBook = tool('ia_search_book', {
   title: 'Search All Volumes of an Internet Archive Book',
   description:
-    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Searches the discovered volumes in parallel, optionally tries alternate phrases, deduplicates passages, and maps each matching scan leaf to its direct BookReader page URL and the page label recorded in scandata.xml when available. Use this as the primary search tool for multi-volume books. Return each OCR passage together with its exact page link; do not call scanned-image retrieval or visual-reading tools in routine searches. A scandata page label is provisional metadata, not a visually verified printed page number, so tell the user it must be checked against the linked page. If no printed label is available, report that honestly and link to the exact scan page; never substitute the scan-leaf number as the printed page.',
+    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Searches the discovered volumes in parallel, optionally tries alternate phrases, deduplicates passages, and maps each match to its sequential scan-leaf number and direct BookReader page URL. Use this as the primary search tool for multi-volume books. Treat the scan-leaf number as a provisional page number and clearly tell the user to verify it against the printed number on the linked scan. A scandata page label may also be returned as a secondary Archive metadata reference. Do not retrieve page images unless the researcher explicitly asks; then call ia_get_page_image with the exact page_url.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -135,6 +141,7 @@ export const iaSearchBook = tool('ia_search_book', {
       matches: result.matches.map((match) => ({
         text: match.text,
         pages: match.pages.map((page) => ({
+          scan_leaf_number: page.page,
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
           }),
@@ -162,21 +169,27 @@ export const iaSearchBook = tool('ia_search_book', {
       for (const page of match.pages) {
         lines.push('', '**النص المطابق في OCR:**', escapeMarkdownInline(match.text));
 
-        if (page.printed_page_number) {
-          const label = escapeMarkdownInline(page.printed_page_number);
+        if (page.scan_leaf_number !== undefined) {
+          const number = String(page.scan_leaf_number);
           lines.push(
             page.page_url
-              ? `**رقم الصفحة وفق بيانات الأرشيف:** [${label}](${page.page_url})`
-              : `**رقم الصفحة وفق بيانات الأرشيف:** ${label}`,
-            '_تنبيه: هذا الرقم مأخوذ من scandata.xml ولم يُتحقق منه بصريًا؛ يرجى التأكد من مطابقته للرقم المطبوع في الصفحة._',
+              ? `**رقم الصفحة (وفق التسلسل):** [${number}](${page.page_url})`
+              : `**رقم الصفحة (وفق التسلسل):** ${number}`,
           );
+        } else if (page.printed_page_number) {
+          lines.push(`**رقم الصفحة المسجل في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`);
         } else {
-          lines.push(
-            '**رقم الصفحة المطبوع:** غير متوفر في بيانات الأرشيف.',
-            ...(page.page_url
-              ? [`**رابط الصفحة المطابقة:** [فتح الصفحة مباشرة](${page.page_url})`]
-              : ['رابط الصفحة المطابقة غير متوفر.']),
-          );
+          lines.push('**رقم الصفحة:** لم يُحدَّد.');
+        }
+
+        if (page.printed_page_number && page.scan_leaf_number !== undefined) {
+          lines.push(`**للمقارنة، رقم الصفحة في بيانات الأرشيف:** ${escapeMarkdownInline(page.printed_page_number)}`);
+        }
+        lines.push(
+          '_تنبيه: الرقم التسلسلي رقم مبدئي للصفحة، ويجب التأكد من مطابقته للرقم المطبوع في صورة الورقة._',
+        );
+        if (page.page_url) {
+          lines.push(`**رابط الصفحة المصوّرة:** [فتح الصفحة مباشرة](${page.page_url})`);
         }
       }
     }
@@ -192,6 +205,6 @@ export const iaSearchBook = tool('ia_search_book', {
       `**هل البحث غير مكتمل؟** ${result.search_incomplete}؛ **هل توجد نتائج إضافية؟** ${result.truncated}.`,
     );
 
-    return [{ type: 'text', text: lines.join('\n') }];
+    return [{ type: 'text', text: lines.join('\\n') }];
   },
 });
