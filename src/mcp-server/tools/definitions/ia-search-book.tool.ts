@@ -27,7 +27,7 @@ const pageSchema = z
     page_url: z
       .string()
       .optional()
-      .describe('Direct link to the exact BookReader page containing the OCR match.'),
+      .describe('Direct link to the exact Internet Archive BookReader page containing the OCR match. Opening this link navigates immediately to that scanned page, not merely to the book's general page.'),
   })
   .describe('Exact page location for one matching OCR passage.');
 
@@ -41,7 +41,7 @@ const matchSchema = z
 export const iaSearchBook = tool('ia_search_book', {
   title: 'Search All Volumes of an Internet Archive Book',
   description:
-    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Searches the discovered volumes in parallel, optionally tries alternate phrases, deduplicates passages, and maps each match to its sequential scan-leaf number and direct BookReader page URL. Use this as the primary search tool for multi-volume books. Treat the scan-leaf number as a provisional page number and clearly tell the user to verify it against the printed number on the linked scan. A scandata page label may also be returned as a secondary Archive metadata reference. Do not retrieve page images unless the researcher explicitly asks; then call ia_get_page_image with the exact page_url.',
+    'Search all DjVuTXT and ABBYY OCR documents belonging to one Internet Archive book. Searches the discovered volumes in parallel, optionally tries alternate phrases, deduplicates passages, and maps each match to its sequential scan-leaf number and a direct BookReader page URL that opens immediately at the exact page containing the OCR match. Use this as the primary search tool for multi-volume books. Treat the scan-leaf number as a provisional page number and clearly tell the user to verify it against the printed number on the linked scan. A scandata page label may also be returned as a secondary Archive metadata reference. Do not retrieve page images unless the researcher explicitly asks; then call ia_get_page_image with the exact page_url.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
