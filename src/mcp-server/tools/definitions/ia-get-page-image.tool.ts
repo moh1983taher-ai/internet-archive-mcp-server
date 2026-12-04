@@ -28,7 +28,7 @@ function bookReaderPageIndex(identifier: string, pageUrl: string): number | unde
 export const iaGetPageImage = tool('ia_get_page_image', {
   title: 'Get a Direct Link to a Scanned Book Page',
   description:
-    'Use only when the researcher explicitly asks to open or view a scanned page image. Pass the exact page_url returned by ia_search_book or ia_search_inside. The tool constructs the direct Internet Archive JPEG URL and returns it with the BookReader page link. It does not download, upload, or analyze the image.',
+    'Use only when the researcher explicitly asks for the page image. Pass the exact page_url returned by ia_search_book or ia_search_inside. The returned page_url opens the exact scanned page immediately in Internet Archive BookReader, where the page text can be read. The separate image_url is a direct link to the JPEG image file itself. It does not download, upload, or analyze the image.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -39,7 +39,7 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       .describe('Internet Archive item identifier or an archive.org item URL.'),
     page_url: z
       .string()
-      .describe('Exact HTTPS BookReader page_url returned by the book search tool, on archive.org, for the same item identifier.'),
+      .describe('Exact HTTPS page_url returned by the book search tool, on archive.org, for the same item identifier. It opens the scanned page directly in BookReader.'),
     bookreader_size: z
       .enum(['small', 'medium', 'large'])
       .default('large')
@@ -48,8 +48,8 @@ export const iaGetPageImage = tool('ia_get_page_image', {
 
   output: z.object({
     identifier: z.string().describe('Internet Archive item identifier.'),
-    page_url: z.string().describe('Direct HTTPS BookReader link to the scanned page.'),
-    image_url: z.string().describe('Direct HTTPS URL of the page image on Internet Archive.'),
+    page_url: z.string().describe('Direct HTTPS link that opens the exact scanned page immediately in Internet Archive BookReader, where the page text can be read.'),
+    image_url: z.string().describe('Direct HTTPS URL of the standalone JPEG image file for this page; this is the image file, not the BookReader page-navigation link.'),
   }),
 
   errors: [
@@ -101,8 +101,8 @@ export const iaGetPageImage = tool('ia_get_page_image', {
       type: 'text',
       text: [
         `**الكتاب:** [${result.identifier}](https://archive.org/details/${encodeURIComponent(result.identifier)})`,
-        `**صورة الصفحة:** [فتح الصورة مباشرة](${result.image_url})`,
-        `**موضعها في الكتاب:** [فتح الصفحة في العارض](${result.page_url})`,
+        `**صفحة النص:** [فتح الصفحة المطلوبة مباشرة](${result.page_url})`,
+        `**ملف صورة الصفحة:** [فتح الصورة مباشرة](${result.image_url})`,
       ].join('\n'),
     },
   ],
