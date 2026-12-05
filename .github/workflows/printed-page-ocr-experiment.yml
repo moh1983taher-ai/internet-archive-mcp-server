@@ -1,0 +1,50 @@
+name: Printed page OCR experiment
+
+on:
+  pull_request:
+    paths:
+      - experiments/printed_page_ocr.py
+      - experiments/compare_page_ocr.py
+      - .github/workflows/printed-page-ocr-experiment.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [paddle, easyocr]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install OCR engine
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          python -m pip install --upgrade pip
+          if [ "$ENGINE" = paddle ]; then
+            python -m pip install 'paddlepaddle==3.2.2' 'paddleocr>=3.3,<4' pillow
+          else
+            python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+            python -m pip install 'easyocr==1.7.2' pillow
+          fi
+      - name: Validate experiment source
+        run: python -m py_compile experiments/printed_page_ocr.py experiments/compare_page_ocr.py
+      - name: Compare native page scans
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: python experiments/compare_page_ocr.py --engine "$ENGINE"
+      - name: Upload comparison report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparison-${{ matrix.engine }}
+          path: comparison-${{ matrix.engine }}.json
+          if-no-files-found: warn
