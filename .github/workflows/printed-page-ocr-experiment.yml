@@ -24,18 +24,13 @@ jobs:
         run: |
           /usr/bin/python3 -m py_compile experiments/printed_page_ocr.py
           /usr/bin/python3 -c "from experiments.printed_page_ocr import normalize_number as n; assert n('٤٩١') == '491'; assert n('۳۱۲') == '312'; assert n('313') == '313'; assert n('نص 491') is None"
-      - name: Diagnose raw OCR and margin geometry
-        run: /usr/bin/python3 experiments/printed_page_ocr.py --diagnose
-      - name: Benchmark three known scanned pages
-        run: |
-          set -o pipefail
-          /usr/bin/python3 experiments/printed_page_ocr.py --benchmark | tee page-ocr-report.json
+      - name: Diagnose native JP2 page images
+        run: /usr/bin/python3 experiments/printed_page_ocr.py --diagnose-native
       - name: Upload benchmark report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: printed-page-ocr-report
           path: |
-            page-ocr-report.json
-            page-ocr-diagnostics.json
+            native-page-diagnostics/
           if-no-files-found: warn
