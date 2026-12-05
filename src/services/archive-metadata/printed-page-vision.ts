@@ -63,8 +63,12 @@ export function nativePageUrl(identifier: string, doc: string, zip: string, leaf
   return `https://archive.org/download/${[identifier, zip, member].map(encodeURIComponent).join('/')}`;
 }
 
-async function boundedBody(response: Response, maxBytes: number): Promise<Buffer> {
-  if (!response.ok || !response.body) throw new Error('Upstream read failed');
+async function boundedBody(
+  response: Response,
+  maxBytes: number,
+  requireOk = true,
+): Promise<Buffer> {
+  if ((requireOk && !response.ok) || !response.body) throw new Error('Upstream read failed');
   const length = Number(response.headers.get('content-length'));
   if (length > maxBytes) {
     await response.body.cancel();
@@ -150,6 +154,53 @@ export function parseVisionResponse(value: unknown): VisionResult | undefined {
     return { number };
   } catch {
     return undefined;
+  }
+}
+
+/** Classify Google's structured errors without exposing provider text or metadata. */
+export function classifyGeminiError(value: unknown): string {
+  if (!value || typeof value !== 'object') return 'unknown';
+  const { error } = value as {
+    error?: { status?: unknown; message?: unknown; details?: { reason?: unknown }[] };
+  };
+  const message = typeof error?.message === 'string' ? error.message.toLowerCase() : '';
+  const reasons = Array.isArray(error?.details) ? error.details.map((item) => item?.reason) : [];
+  if (reasons.includes('API_KEY_INVALID') || /api key (not valid|invalid|expired)/.test(message)) {
+    return 'invalid_api_key';
+  }
+  if (message.includes('location') && message.includes('not supported'))
+    return 'unsupported_location';
+  if (reasons.includes('BILLING_DISABLED') || message.includes('billing'))
+    return 'billing_required';
+  if (
+    reasons.includes('API_KEY_SERVICE_BLOCKED') ||
+    reasons.includes('API_KEY_HTTP_REFERRER_BLOCKED') ||
+    reasons.includes('API_KEY_IP_ADDRESS_BLOCKED')
+  ) {
+    return 'api_key_restricted';
+  }
+  if (reasons.includes('SERVICE_DISABLED')) return 'api_disabled';
+  if (error?.status === 'INVALID_ARGUMENT') {
+    if (/thinking[_ ]?(config|level|budget)/.test(message)) return 'invalid_thinking_configuration';
+    if (/response[_ ]?(mime[_ ]?type|schema)/.test(message))
+      return 'invalid_response_configuration';
+    if (/image|inline[_ ]?data/.test(message)) return 'invalid_image';
+    return 'invalid_argument';
+  }
+  if (error?.status === 'FAILED_PRECONDITION') return 'failed_precondition';
+  if (error?.status === 'PERMISSION_DENIED') return 'permission_denied';
+  if (error?.status === 'RESOURCE_EXHAUSTED') return 'resource_exhausted';
+  if (error?.status === 'NOT_FOUND') return 'not_found';
+  return 'unknown';
+}
+
+async function geminiFailureReason(response: Response): Promise<string> {
+  try {
+    return classifyGeminiError(
+      JSON.parse((await boundedBody(response, 32 * 1024, false)).toString()),
+    );
+  } catch {
+    return 'unknown';
   }
 }
 
@@ -247,6 +298,7 @@ export async function readVisualPageNumber(
         body: JSON.stringify({
           contents: [
             {
+              role: 'user',
               parts: [
                 { inlineData: { mimeType: 'image/jpeg', data: jpeg.toString('base64') } },
                 { text: PROMPT },
@@ -256,7 +308,8 @@ export async function readVisualPageNumber(
           generationConfig: {
             responseMimeType: 'application/json',
             maxOutputTokens: 1024,
-            thinkingConfig: { thinkingLevel: 'MINIMAL' },
+            // Flash-Lite already defaults to minimal thinking. Let its API choose that default.
+            ...(!model.includes('flash-lite') && { thinkingConfig: { thinkingLevel: 'MINIMAL' } }),
           },
         }),
       },
@@ -268,8 +321,11 @@ export async function readVisualPageNumber(
       report,
     );
     if (!response.ok) {
-      report('failed', { stage, status: response.status });
-      await response.body?.cancel().catch(() => undefined);
+      report('failed', {
+        stage,
+        status: response.status,
+        reason: await geminiFailureReason(response),
+      });
       return undefined;
     }
     stage = 'parse';

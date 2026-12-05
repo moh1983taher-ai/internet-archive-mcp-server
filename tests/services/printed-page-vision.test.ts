@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  classifyGeminiError,
   fetchGeminiWithRetry,
   nativePageUrl,
   normalizePrintedDigits,
@@ -58,6 +59,41 @@ describe('printed page vision', () => {
     expect(parseVisionResponse(response('491', 'MAX_TOKENS'))).toBeUndefined();
     expect(parseVisionResponse(response('491', 'STOP', ''))).toBeUndefined();
     expect(parseVisionResponse({})).toBeUndefined();
+  });
+
+  it('classifies Gemini rejections without exposing raw error messages', () => {
+    expect(
+      classifyGeminiError({
+        error: {
+          status: 'FAILED_PRECONDITION',
+          message: 'User location is not supported for the API use.',
+        },
+      }),
+    ).toBe('unsupported_location');
+    expect(
+      classifyGeminiError({
+        error: {
+          status: 'INVALID_ARGUMENT',
+          details: [{ reason: 'API_KEY_INVALID', metadata: { credential: 'secret' } }],
+        },
+      }),
+    ).toBe('invalid_api_key');
+    expect(
+      classifyGeminiError({
+        error: { status: 'INVALID_ARGUMENT', message: 'Invalid thinkingConfig' },
+      }),
+    ).toBe('invalid_thinking_configuration');
+    expect(
+      classifyGeminiError({
+        error: { status: 'INVALID_ARGUMENT', message: 'sensitive arbitrary text' },
+      }),
+    ).toBe('invalid_argument');
+    expect(
+      classifyGeminiError({
+        error: { status: 'FAILED_PRECONDITION', message: 'Billing is not enabled' },
+      }),
+    ).toBe('billing_required');
+    expect(classifyGeminiError({ error: { message: 'arbitrary data' } })).toBe('unknown');
   });
 
   it('does not contact Gemini unless explicitly enabled', async () => {
