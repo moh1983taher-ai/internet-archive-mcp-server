@@ -32,15 +32,15 @@ def make_reader(engine):
             use_textline_orientation=False,
             enable_mkldnn=False,
             cpu_threads=2,
-            text_det_limit_side_len=3072,
+            text_det_limit_side_len=4096,
             text_det_limit_type="max",
         )
 
         def read(image):
             result = []
             for page in reader.predict(np.asarray(image.convert("RGB"))):
-                for value, score in zip(page["rec_texts"], page["rec_scores"]):
-                    result.append({"text": str(value), "confidence": float(score)})
+                for value, score, polygon in zip(page["rec_texts"], page["rec_scores"], page["rec_polys"]):
+                    result.append({"text": str(value), "confidence": float(score), "polygon": np.asarray(polygon).astype(int).tolist()})
             return result
         return read
 
@@ -51,10 +51,10 @@ def make_reader(engine):
 
     def read(image):
         return [
-            {"text": str(value), "confidence": float(score)}
-            for _, value, score in reader.readtext(
+            {"text": str(value), "confidence": float(score), "polygon": np.asarray(polygon).astype(int).tolist()}
+            for polygon, value, score in reader.readtext(
                 np.asarray(image.convert("RGB")), detail=1, paragraph=False,
-                canvas_size=3072, mag_ratio=1.0, workers=0,
+                canvas_size=4096, mag_ratio=1.0, workers=0,
             )
         ]
     return read
@@ -98,17 +98,13 @@ def main():
                 page["download_seconds"] = round(time.monotonic() - download_start, 2)
                 image = ImageOps.autocontrast(image)
                 w, h = image.size
-                # Same regions for both engines. No use of expected value
-                # or scan leaf in OCR or candidate selection.
-                for region, box in [
-                    ("top12", (0, 0, w, int(h * .12))),
-                    ("bottom12", (0, int(h * .88), w, h)),
-                    ("top20", (0, 0, w, int(h * .20))),
-                    ("bottom20", (0, int(h * .80), w, h)),
-                ]:
+                # Read the entire original page, no margin crop.
+                for region, box in [("full", (0, 0, w, h))]:
                     t = time.monotonic()
                     try:
-                        rows = reader(image.crop(box))
+                        rows = reader(image)
+                        # Output every raw recognition result with geometry, before filtering.
+                        print(json.dumps({"engine": engine, "leaf": leaf, "image_size": [w, h], "full_page_raw": rows}, ensure_ascii=False), flush=True)
                         tokens = numeric_tokens(rows)
                         entry = {
                             "region": region, "seconds": round(time.monotonic() - t, 2),
@@ -126,17 +122,9 @@ def main():
                         print(json.dumps({"engine": engine, "leaf": leaf,
                                           "region": region, "error": str(error)},
                                          ensure_ascii=False), flush=True)
-                # Conservative, identical decision rule for both engines.
-                # Require the sole isolated candidate to recur in two crops.
-                counts = {}
-                for p in page["passes"]:
-                    for number in {r["number"] for r in p.get("numeric_tokens", [])
-                                   if r["confidence"] >= .75}:
-                        counts[number] = counts.get(number, 0) + 1
-                repeated = [number for number, count in counts.items() if count >= 2]
-                candidate = repeated[0] if len(repeated) == 1 else None
-                page["candidate"] = candidate
-                page["correct"] = candidate == expected
+                # Manual interpretation only. Do not select or infer a number.
+                page["candidate"] = None
+                page["correct"] = False
                 page["raw_hit"] = any(p.get("expected_raw_token_found", False)
                                       for p in page["passes"])
                 page["peak_mib"] = peak_mib()
@@ -167,7 +155,7 @@ def main():
     # Diagnostic run is successful only when every page has been processed.
     # OCR accuracy is a separate measurement, never inferred from CI status.
     return 0 if report["status"] == "completed" and len(pages) == 3 and all(
-        len(p["passes"]) == 4 and all("error" not in q for q in p["passes"])
+        len(p["passes"]) == 1 and all("error" not in q for q in p["passes"])
         for p in pages
     ) else 1
 
