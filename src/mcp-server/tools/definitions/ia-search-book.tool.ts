@@ -36,6 +36,12 @@ const pageSchema = z
       .describe(
         'Page label recorded in the volume-specific scandata.xml; Archive metadata, not visual verification.',
       ),
+    visual_page_number: z
+      .string()
+      .optional()
+      .describe(
+        'Printed page number read directly from the scanned image by Gemini; absent if visual reading was unavailable or inconclusive. Verify against the image for formal citations.',
+      ),
     page_url: z
       .string()
       .optional()
@@ -56,7 +62,7 @@ const matchSchema = z
 export const iaSearchBook = tool('ia_search_book', {
   title: 'Search an Internet Archive Book',
   description:
-    'Primary tool for finding a phrase in a known Internet Archive book and returning direct page links. By default, searches the item’s accessible DjVuTXT and ABBYY OCR documents across its volumes. Set doc to search one known OCR document only; it accepts the document prefix or the manifest filename (for example, "volume 2" or "volume 2_djvu.txt"). A /download/ item URL naming an OCR file also selects that document automatically. When hOCR sidecars exist, the tool maps the matching text offset through hocr_searchtext.txt.gz and hocr_pageindex.json.gz to the exact zero-based scan leaf; Search Inside page data is the fallback. It resolves the leaf through the scandata.xml belonging to that same volume and returns page_url for the exact BookReader page. Preserve page_url exactly as returned. scan_leaf_number is a scan-sequence number, not a printed page number; printed_page_number is only the label recorded in Archive metadata.',
+    'Primary tool for finding a phrase in a known Internet Archive book and returning direct page links. By default, searches the item’s accessible DjVuTXT and ABBYY OCR documents across its volumes. Set doc to search one known OCR document only; it accepts the document prefix or the manifest filename (for example, "volume 2" or "volume 2_djvu.txt"). A /download/ item URL naming an OCR file also selects that document automatically. When hOCR sidecars exist, the tool maps the matching text offset through hocr_searchtext.txt.gz and hocr_pageindex.json.gz to the exact zero-based scan leaf; Search Inside page data is the fallback. It resolves the leaf through the scandata.xml belonging to that same volume and returns page_url for the exact BookReader page. Preserve page_url exactly as returned. scan_leaf_number is a scan-sequence number, not a printed page number; printed_page_number is only the label recorded in Archive metadata. When enabled on the server, Gemini reads the complete original page image if the metadata label is missing; visual_page_number is the separate visual reading. Prefer it for citation with the exact page_url. Request verify_page_number to also visually check existing metadata labels.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -90,6 +96,12 @@ export const iaSearchBook = tool('ia_search_book', {
       .default([])
       .describe(
         'Optional alternate phrasings. Each adds another search; omit unless the primary phrase is insufficient.',
+      ),
+    verify_page_number: z
+      .boolean()
+      .default(false)
+      .describe(
+        'Request visual checking even when an Archive metadata page label is available. If enabled server-side, missing labels are checked automatically.',
       ),
     max_documents: z
       .number()
@@ -179,6 +191,7 @@ export const iaSearchBook = tool('ia_search_book', {
       ctx,
       deadline,
       selectedDocument,
+      input.verify_page_number,
     );
 
     return {
@@ -190,6 +203,9 @@ export const iaSearchBook = tool('ia_search_book', {
           ...(page.pageIndexSource && { page_index_source: page.pageIndexSource }),
           ...(page.printedPageNumber !== undefined && {
             printed_page_number: page.printedPageNumber,
+          }),
+          ...(page.visualPageNumber !== undefined && {
+            visual_page_number: page.visualPageNumber,
           }),
           ...(page.pageUrl !== undefined && { page_url: page.pageUrl }),
         })),
@@ -227,6 +243,12 @@ export const iaSearchBook = tool('ia_search_book', {
           );
         }
 
+        if (page.visual_page_number !== undefined) {
+          lines.push(
+            `**رقم الصفحة المقروء بصريًا:** ${escapeMarkdownInline(page.visual_page_number)} (Gemini).`,
+          );
+        }
+
         if (page.page_index_source !== undefined) {
           const sourceLabel =
             page.page_index_source === 'hocr_pageindex'
@@ -236,9 +258,9 @@ export const iaSearchBook = tool('ia_search_book', {
             `**مصدر تحديد موضع الورقة (page_index_source):** ${page.page_index_source} — ${sourceLabel}.`,
           );
         }
-        lines.push(
-          '_تنبيه: رقم الورقة التسلسلي ليس رقم الصفحة المطبوع، والتسمية المسجلة في بيانات الأرشيف ليست تحققًا بصريًا من الصفحة._',
-        );
+        if (page.visual_page_number === undefined) {
+          lines.push('_تنبيه: يجب التأكد من صحة رقم الصفحة؛ لم يتوفر تحقق بصري من الرقم المطبوع._');
+        }
         if (page.page_url) {
           lines.push(`**رابط الصفحة المباشر:** [فتح الصفحة المحددة](${page.page_url})`);
         }

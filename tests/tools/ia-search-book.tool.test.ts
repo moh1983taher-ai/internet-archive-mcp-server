@@ -66,6 +66,7 @@ describe('iaSearchBook', () => {
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
       undefined,
+      false,
     );
     expect(result).toEqual({
       matches: [
@@ -104,6 +105,7 @@ describe('iaSearchBook', () => {
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
       'volume 2',
+      false,
     );
   });
 
@@ -123,6 +125,7 @@ describe('iaSearchBook', () => {
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
       'volume 2',
+      false,
     );
   });
 
@@ -153,7 +156,7 @@ describe('iaSearchBook', () => {
     expect(rendered).toContain('**رقم الصفحة المسجل في بيانات الأرشيف:** 160');
     expect(rendered).toContain('page_index_source):** hocr_pageindex');
     expect(rendered).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
-    expect(rendered).toContain('ليست تحققًا بصريًا');
+    expect(rendered).toContain('لم يتوفر تحقق بصري من الرقم المطبوع');
     expect(rendered).not.toContain('BookReader index');
     expect(rendered).not.toContain('Dimensions');
   });
@@ -175,6 +178,49 @@ describe('iaSearchBook', () => {
 
     expect(rendered).toContain('**رقم الورقة التسلسلي:** 6');
     expect(rendered).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
+  });
+
+  it('passes the explicit visual verification flag and preserves all three page references', async () => {
+    mockService.searchInsideBook.mockResolvedValue({
+      ...sampleResponse,
+      matches: sampleResponse.matches.map((match) => ({
+        ...match,
+        pages: match.pages.map((page) => ({ ...page, visualPageNumber: '161' })),
+      })),
+    });
+    const input = iaSearchBook.input.parse({
+      identifier: 'book_identifier',
+      query: 'target phrase',
+      verify_page_number: true,
+    });
+    const result = await iaSearchBook.handler(input, createMockContext());
+
+    expect(mockService.searchInsideBook).toHaveBeenCalledWith(
+      'book_identifier',
+      ['target phrase'],
+      20,
+      10,
+      expect.anything(),
+      expect.objectContaining({ budgetSeconds: 55 }),
+      undefined,
+      true,
+    );
+    expect(result.matches[0]?.pages[0]).toEqual({
+      scan_leaf_number: 159,
+      page_index_source: 'hocr_pageindex',
+      printed_page_number: '160',
+      visual_page_number: '161',
+      page_url: pageUrl,
+    });
+    const rendered = iaSearchBook.format!(result)
+      .map((block) => block.text ?? '')
+      .join('\n');
+
+    expect(rendered).toContain('**رقم الورقة التسلسلي:** 159');
+    expect(rendered).toContain('**رقم الصفحة المسجل في بيانات الأرشيف:** 160');
+    expect(rendered).toContain('**رقم الصفحة المقروء بصريًا:** 161 (Gemini).');
+    expect(rendered).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
+    expect(rendered).not.toContain('لم يتوفر تحقق بصري');
   });
 
   it('reports incomplete OCR coverage without hiding that more matches may exist', () => {

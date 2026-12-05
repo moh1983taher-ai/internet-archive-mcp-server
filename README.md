@@ -46,7 +46,7 @@ The Blueprint waits for GitHub checks to pass before automatic deployments. Its 
 | `ia_find_snapshots` | Find Wayback Machine snapshots by nearest date or capture history |
 | `ia_get_snapshot` | Read the content of a selected archived web page |
 
-> **Page-reference note:** `page_url` is the direct BookReader link returned by `ia_search_book`; use it as returned rather than rebuilding it. `scan_leaf_number` is a sequential scan reference, not the printed page number. `printed_page_number` is a label recorded in the Archive's `scandata.xml`, not visual verification.
+> **Page-reference note:** `page_url` is the direct BookReader link returned by `ia_search_book`; use it as returned rather than rebuilding it. `scan_leaf_number` is a sequential scan reference, not the printed page number. `printed_page_number` is a label recorded in the Archive's `scandata.xml`, not visual verification. When configured, `visual_page_number` is the separately returned Gemini reading of the printed digits. It remains a machine reading; verify the image for formal citations.
 
 ### Resources
 
@@ -71,6 +71,7 @@ This is the primary tool for locating passages in scanned books.
 - `alternate_queries` adds alternate phrase searches. Each variant increases the work across the selected document set; use it only when the main phrase is insufficient.
 - When hOCR sidecars are present, the service maps the passage's text offset through `hocr_pageindex.json.gz`; Search Inside page data is the fallback. The matching volume's own `scandata.xml` resolves the scan leaf to the BookReader index.
 - Use the returned `page_url` exactly as supplied. It opens the matching BookReader page, including the document prefix for multi-volume items. Do not reconstruct it from the item identifier or page numbers.
+- Optional visual page-number recognition: when enabled, the server reads the complete native JP2 scan via Gemini with minimal thinking for missing page labels. Set `verify_page_number: true` to check existing labels too. OCR text is preserved. The visual number is returned separately, never substituted silently for Archive metadata. Failures leave the original text and link usable.
 - `scan_leaf_number` is a scan-sequence number. `printed_page_number` is only the label in Archive metadata; neither should be described as a visually verified printed page number. `page_index_source` identifies the page-location source. Preserve `search_incomplete` and `truncated` when reporting coverage.
 - A no-match result covers only the OCR documents searched. OCR errors, missing sidecars, and a `max_documents` limit can leave relevant text undiscovered. Use `ia_get_text` when the task requires reading the OCR text itself rather than locating a passage.
 
@@ -215,6 +216,10 @@ All configuration is validated at startup via Zod schemas in `src/config/server-
 | `STORAGE_PROVIDER_TYPE` | Storage backend | `in-memory` |
 | `OTEL_ENABLED` | Enable OpenTelemetry instrumentation | `false` |
 | `IA_USER_AGENT` | Custom User-Agent for IA API requests | `internet-archive-mcp-server/{version} (github.com/moh1983taher-ai/internet-archive-mcp-server)` |
+| `IA_GEMINI_ENABLED` | Opt in to Gemini page-number reading; sends public Archive page images to Google. Leave disabled until the key and budget are configured. | `false` |
+| `GEMINI_API_KEY` | Gemini API secret. Set in hosting environment, never commit it. | unset |
+| `IA_GEMINI_MODEL` | Tested vision model | `gemini-3.6-flash` |
+| `IA_GEMINI_DAILY_LIMIT` | Maximum Gemini requests per process per UTC day (default 20, ceiling 200); resets on restart, not an account-wide quota. Public deployments require provider quotas or authentication to control costs. Successful readings use a bounded seven-day in-memory cache. | `20` |
 | `IA_REQUEST_TIMEOUT_MS` | Timeout for each upstream HTTP request in milliseconds, headers and body. A whole tool call or resource read ends within 55 s, or within this timeout when it is longer. A positive integer — anything else fails startup | `30000` |
 | `IA_MAX_SNAPSHOT_CHARS` | Default and maximum characters per `ia_get_text` and `ia_get_snapshot` page (a larger `max_chars` is served at it). A positive integer — anything else fails startup | `50000` |
 

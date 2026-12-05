@@ -23,6 +23,8 @@ export interface InsideSearchPage {
   pageWidth?: number;
   /** Printed page label stored in scandata.xml; it may be absent or non-numeric. */
   printedPageNumber?: string;
+  /** Printed number read by the optional vision model, distinct from metadata. */
+  visualPageNumber?: string;
 }
 
 export interface InsideSearchMatch {
