@@ -666,7 +666,8 @@ export class ArchiveMetadataService {
         }
         for (const page of match.pages) {
           if (page.printedPageNumber !== undefined && !verifyPageNumber) continue;
-          const identity = JSON.stringify([match.doc, page.page, match.query]);
+          const ocrContext = match.text.slice(0, 1800);
+          const identity = JSON.stringify([match.doc, page.page, match.query, ocrContext]);
           if (!visualByLeaf.has(identity)) {
             const visual = await readVisualPageNumber(
               identifier,
@@ -686,6 +687,7 @@ export class ArchiveMetadataService {
                 });
               },
               match.query,
+              ocrContext,
             );
             visualByLeaf.set(identity, visual);
           }

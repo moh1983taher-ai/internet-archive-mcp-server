@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildVisionPrompt,
   classifyGeminiError,
   fetchGeminiWithRetry,
   nativePageUrl,
@@ -59,6 +60,15 @@ describe('printed page vision', () => {
     expect(parseVisionResponse(response('491', 'MAX_TOKENS'))).toBeUndefined();
     expect(parseVisionResponse(response('491', 'STOP', ''))).toBeUndefined();
     expect(parseVisionResponse({})).toBeUndefined();
+  });
+
+  it('provides OCR context as data to identify the exact repeated phrase', () => {
+    const query = 'وطن السكنى';
+    const prompt = buildVisionPrompt(query, 'ولا ينقضه {{{وطن السكنى}}}؛ لأنه أضعف منه');
+    expect(prompt).toContain('return null if ambiguous');
+    expect(prompt).toContain(
+      JSON.stringify({ query, ocrContext: 'ولا ينقضه {{{وطن السكنى}}}؛ لأنه أضعف منه' }),
+    );
   });
 
   it('keeps the visually transcribed passage independent of pagination', () => {
