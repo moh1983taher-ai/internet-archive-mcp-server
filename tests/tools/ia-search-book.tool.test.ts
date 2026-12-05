@@ -219,7 +219,7 @@ describe('iaSearchBook', () => {
     expect(rendered).toContain('**رقم الورقة التسلسلي:** 159');
     expect(rendered).toContain('**رقم الصفحة المسجل في بيانات الأرشيف:** 160');
     expect(rendered).toContain('**رقم الصفحة المقروء بصريًا:** 161 (Gemini).');
-    expect(rendered).toContain('[فتح الصفحة المحددة](' + pageUrl + ')');
+    expect(rendered).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
     expect(rendered).not.toContain('لم يتوفر تحقق بصري');
   });
 
