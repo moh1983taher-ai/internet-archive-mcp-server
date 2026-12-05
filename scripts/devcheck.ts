@@ -1011,10 +1011,7 @@ const ALL_CHECKS: Check[] = [
     flag: '--no-depcheck',
     canFix: false,
     slowCheck: true,
-    getCommand: (ctx) => [
-      path.join(ctx.rootDir, 'node_modules', '.bin', 'knip'),
-      '--dependencies',
-    ],
+    getCommand: (ctx) => [path.join(ctx.rootDir, 'node_modules', '.bin', 'knip'), '--dependencies'],
     tip: (c) =>
       `Remove unused packages with ${c.bold(`${PM_CMD} remove <pkg>`)} or review ${c.bold('knip.json')}.`,
   },
