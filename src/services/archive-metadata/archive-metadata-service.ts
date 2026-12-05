@@ -46,8 +46,8 @@ import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-pag
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
 interface HocrPageFiles {
-  jp2Zip?: string;
   jp2Revision?: string;
+  jp2Zip?: string;
   pageIndex?: string;
   scanData?: string;
   searchText?: string;
