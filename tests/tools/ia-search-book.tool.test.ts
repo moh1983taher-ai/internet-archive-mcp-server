@@ -66,7 +66,7 @@ describe('iaSearchBook', () => {
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
       undefined,
-      false,
+      true,
     );
     expect(result).toEqual({
       matches: [
@@ -105,7 +105,7 @@ describe('iaSearchBook', () => {
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
       'volume 2',
-      false,
+      true,
     );
   });
 
@@ -125,7 +125,27 @@ describe('iaSearchBook', () => {
       expect.anything(),
       expect.objectContaining({ budgetSeconds: 55 }),
       'volume 2',
-      false,
+      true,
+    );
+  });
+
+  it('attempts visual verification even when a legacy caller sets false', async () => {
+    mockService.searchInsideBook.mockResolvedValue(sampleResponse);
+    const input = iaSearchBook.input.parse({
+      identifier: 'book_identifier',
+      query: 'target phrase',
+      verify_page_number: false,
+    });
+    await iaSearchBook.handler(input, createMockContext());
+    expect(mockService.searchInsideBook).toHaveBeenCalledWith(
+      'book_identifier',
+      ['target phrase'],
+      20,
+      10,
+      expect.anything(),
+      expect.anything(),
+      undefined,
+      true,
     );
   });
 
@@ -157,6 +177,7 @@ describe('iaSearchBook', () => {
     expect(rendered).toContain('page_index_source):** hocr_pageindex');
     expect(rendered).toContain(`[فتح الصفحة المحددة](${pageUrl})`);
     expect(rendered).toContain('لم يتوفر تحقق بصري من الرقم المطبوع');
+    expect(rendered).toContain('لم يتوفر تحقق بصري من النص');
     expect(rendered).not.toContain('BookReader index');
     expect(rendered).not.toContain('Dimensions');
   });
