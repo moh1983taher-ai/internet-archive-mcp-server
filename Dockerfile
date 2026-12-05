@@ -124,6 +124,10 @@ WORKDIR /usr/src/app
 # Set the environment to production for performance.
 ENV NODE_ENV=production
 
+# Decode native JP2 scans for optional Gemini vision without a heavyweight OCR engine.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pil \
+    && rm -rf /var/lib/apt/lists/*
+
 # OCI image metadata (https://github.com/opencontainers/image-spec/blob/main/annotations.md)
 ARG APP_VERSION
 LABEL org.opencontainers.image.title="internet-archive-mcp-server"
