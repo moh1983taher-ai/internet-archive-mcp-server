@@ -46,7 +46,7 @@ const pageSchema = z
       .string()
       .optional()
       .describe(
-        'Matching passage transcribed directly from this page image by Gemini; absent if unavailable or uncertain. Prefer over OCR, verify before formal quotation.',
+        'Passage read directly from the original page by Gemini. Prefer this over raw OCR for quotations, and verify against the linked page for formal citation. Absent if unavailable.',
       ),
     page_url: z
       .string()
@@ -60,7 +60,11 @@ const pageSchema = z
 const matchSchema = z
   .object({
     document: z.string().describe('OCR document or volume key in which this passage was found.'),
-    text: z.string().describe('Matching text returned by the Archive OCR index.'),
+    text: z
+      .string()
+      .describe(
+        'Raw Archive OCR text; prefer the corresponding page visual_text when it is available.',
+      ),
     pages: z.array(pageSchema).describe('Scanned pages containing the matching text.'),
   })
   .describe('A matching OCR passage linked to its document and exact page or pages.');
@@ -68,7 +72,7 @@ const matchSchema = z
 export const iaSearchBook = tool('ia_search_book', {
   title: 'Search an Internet Archive Book',
   description:
-    'Primary tool for finding a phrase in a known Internet Archive book and returning direct page links. By default, searches the item’s accessible DjVuTXT and ABBYY OCR documents across its volumes. Set doc to search one known OCR document only; it accepts the document prefix or the manifest filename (for example, "volume 2" or "volume 2_djvu.txt"). A /download/ item URL naming an OCR file also selects that document automatically. When hOCR sidecars exist, the tool maps the matching text offset through hocr_searchtext.txt.gz and hocr_pageindex.json.gz to the exact zero-based scan leaf; Search Inside page data is the fallback. It resolves the leaf through the scandata.xml belonging to that same volume and returns page_url for the exact BookReader page. Preserve page_url exactly as returned. scan_leaf_number is a scan-sequence number, not a printed page number; printed_page_number is only the label recorded in Archive metadata. When enabled on the server, Gemini reads the complete original page image if the metadata label is missing; visual_page_number is the separate visual reading. Prefer it for citation with the exact page_url. Gemini also returns visual_text, the matching passage transcribed from the same image, separately from raw OCR. Request verify_page_number to also visually check existing metadata labels and text.',
+    'Primary tool for finding and citing a passage in an Internet Archive book. Search all accessible OCR volumes, or set doc to a known volume. Prefer visual_text (Gemini reading of the original page) over raw OCR text, and visual_page_number over the Archive metadata page label. Set verify_page_number: true when visual verification of the quotation and printed page is needed. If visual results are unavailable, use the available OCR text or metadata page label with a verification warning; scan_leaf_number is not a printed page number. Return the requested text, volume, page, and exact page_url without reconstructing it. Avoid technical details unless requested.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -107,7 +111,7 @@ export const iaSearchBook = tool('ia_search_book', {
       .boolean()
       .default(false)
       .describe(
-        'Request visual checking of the page number and matching passage even when an Archive metadata page label is available. If enabled server-side, missing labels are checked automatically.',
+        'Set true for visual verification of both the requested passage and printed page number, even when Archive metadata supplies a page label. Missing labels are checked automatically when Gemini is enabled.',
       ),
     max_documents: z
       .number()
