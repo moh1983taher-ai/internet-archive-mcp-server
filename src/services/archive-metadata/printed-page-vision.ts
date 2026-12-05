@@ -50,17 +50,14 @@ export function nativePageUrl(identifier: string, doc: string, zip: string, leaf
   if (
     !safeComponent(identifier) ||
     !safeComponent(doc) ||
-    zip !== doc + '_jp2.zip' ||
+    zip !== `${doc}_jp2.zip` ||
     !Number.isSafeInteger(leaf) ||
     leaf < 0
   ) {
     throw new Error('Unsupported Archive scan member path');
   }
-  const member = doc + '_jp2/' + doc + '_' + String(leaf).padStart(4, '0') + '.jp2';
-  return (
-    'https://archive.org/download/' +
-    [identifier, zip, member].map(encodeURIComponent).join('/')
-  );
+  const member = `${doc}_jp2/${doc}_${String(leaf).padStart(4, '0')}.jp2`;
+  return `https://archive.org/download/${[identifier, zip, member].map(encodeURIComponent).join('/')}`;
 }
 
 async function boundedBody(response: Response, maxBytes: number): Promise<Buffer> {
@@ -197,7 +194,7 @@ export async function readVisualPageNumber(
     signal.throwIfAborted();
     requestsToday += 1;
     const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: 'POST',
         redirect: 'error',
@@ -220,7 +217,9 @@ export async function readVisualPageNumber(
         }),
       },
     );
-    const result = parseVisionResponse(JSON.parse((await boundedBody(response, 128 * 1024)).toString()));
+    const result = parseVisionResponse(
+      JSON.parse((await boundedBody(response, 128 * 1024)).toString()),
+    );
     if (result) {
       cache.set(cacheKey, { result, expires: Date.now() + CACHE_TTL });
       while (cache.size > CACHE_MAX) {
