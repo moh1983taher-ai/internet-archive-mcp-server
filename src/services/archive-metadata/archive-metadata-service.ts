@@ -41,10 +41,13 @@ import {
   parseInsideSearchResponse,
   parseScanDataPageMap,
 } from './inside-search.js';
+import { readVisualPageNumber } from './printed-page-vision.js';
 import { findTextPage, readTextPage, type TextCheckpoint } from './read-text-page.js';
 import type { ArchiveFile, ArchiveItem, ArchiveItemMetadata, TextContent } from './types.js';
 
 interface HocrPageFiles {
+  jp2Zip?: string;
+  jp2Revision?: string;
   pageIndex?: string;
   scanData?: string;
   searchText?: string;
@@ -388,6 +391,7 @@ export class ArchiveMetadataService {
     ctx: Context,
     deadline: CallDeadline,
     selectedDocument?: string,
+    verifyPageNumber = false,
   ): Promise<InsideBookSearchResponse> {
     let routing = this.bookSearchRoutingCache.get(identifier);
     const routingCacheHit = routing !== undefined;
@@ -419,12 +423,18 @@ export class ArchiveMetadataService {
           const searchTextMatch = /^(.*)_hocr_searchtext\.txt\.gz$/i.exec(name);
           const pageIndexMatch = /^(.*)_hocr_pageindex\.json\.gz$/i.exec(name);
           const scanDataMatch = /^(.*)_scandata\.xml$/i.exec(name);
-          const prefix = searchTextMatch?.[1] ?? pageIndexMatch?.[1] ?? scanDataMatch?.[1];
+          const jp2Match = /^(.*)_jp2\.zip$/i.exec(name);
+          const prefix =
+            searchTextMatch?.[1] ?? pageIndexMatch?.[1] ?? scanDataMatch?.[1] ?? jp2Match?.[1];
           if (prefix) {
             const sidecars = hocrFilesByDocument.get(prefix) ?? {};
             if (searchTextMatch) sidecars.searchText = name;
             if (pageIndexMatch) sidecars.pageIndex = name;
             if (scanDataMatch) sidecars.scanData = name;
+            if (jp2Match) {
+              sidecars.jp2Zip = name;
+              sidecars.jp2Revision = typeof file.md5 === 'string' ? file.md5 : '';
+            }
             hocrFilesByDocument.set(prefix, sidecars);
           }
         }
@@ -640,6 +650,34 @@ export class ArchiveMetadataService {
       }
     }
 
+    const selectedMatches = matches.slice(0, maxMatches);
+    // Deduplicate within the call, including unsuccessful visual attempts.
+    const visualByLeaf = new Map<string, string | undefined>();
+    if (process.env.IA_GEMINI_ENABLED === 'true' && process.env.GEMINI_API_KEY?.trim()) {
+      for (const match of selectedMatches) {
+        const files = routing.hocrFilesByDocument.get(match.doc);
+        if (!files?.jp2Zip) continue;
+        for (const page of match.pages) {
+          if (page.printedPageNumber !== undefined && !verifyPageNumber) continue;
+          const identity = JSON.stringify([match.doc, page.page]);
+          if (!visualByLeaf.has(identity)) {
+            const visual = await readVisualPageNumber(
+              identifier,
+              match.doc,
+              files.jp2Zip,
+              files.jp2Revision ?? '',
+              page.page,
+              ctx.signal,
+              deadline.remainingMs(),
+            );
+            visualByLeaf.set(identity, visual?.number);
+          }
+          const number = visualByLeaf.get(identity);
+          if (number !== undefined) page.visualPageNumber = number;
+        }
+      }
+    }
+
     ctx.log.info('Internet Archive multi-volume book searched', {
       identifier,
       documentCount: documents.length,
@@ -654,7 +692,7 @@ export class ArchiveMetadataService {
       documents,
       documentsTruncated: !matchedDocument && routing.documents.length > documents.length,
       queryVariants: queries,
-      matches: matches.slice(0, maxMatches),
+      matches: selectedMatches,
       truncated: matches.length > maxMatches,
       failures: failures.slice(0, 20),
       scanDataStatus,
