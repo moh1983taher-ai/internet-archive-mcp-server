@@ -1,0 +1,37 @@
+name: Gemini printed page experiment
+
+on:
+  pull_request:
+    paths:
+      - experiments/compare_gemini.py
+      - .github/workflows/gemini-page-experiment.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install image decoder
+        run: python -m pip install pillow
+      - name: Validate source
+        run: python -m py_compile experiments/printed_page_ocr.py experiments/compare_gemini.py
+      - name: Test full native scans with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.6-flash
+        run: python experiments/compare_gemini.py
+      - name: Upload experiment report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparison-gemini
+          path: comparison-gemini.json
+          if-no-files-found: warn
