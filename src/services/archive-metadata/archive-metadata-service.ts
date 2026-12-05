@@ -391,7 +391,7 @@ export class ArchiveMetadataService {
     ctx: Context,
     deadline: CallDeadline,
     selectedDocument?: string,
-    verifyPageNumber = false,
+    verifyPageNumber = true,
   ): Promise<InsideBookSearchResponse> {
     let routing = this.bookSearchRoutingCache.get(identifier);
     const routingCacheHit = routing !== undefined;

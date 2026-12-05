@@ -72,7 +72,7 @@ const matchSchema = z
 export const iaSearchBook = tool('ia_search_book', {
   title: 'Search an Internet Archive Book',
   description:
-    'Primary tool for finding and citing a passage in an Internet Archive book. Search all accessible OCR volumes, or set doc to a known volume. Prefer visual_text (Gemini reading of the original page) over raw OCR text, and visual_page_number over the Archive metadata page label. Set verify_page_number: true when visual verification of the quotation and printed page is needed. If visual results are unavailable, use the available OCR text or metadata page label with a verification warning; scan_leaf_number is not a printed page number. Return the requested text, volume, page, and exact page_url without reconstructing it. Avoid technical details unless requested.',
+    'Primary tool for finding and citing a passage in an Internet Archive book. Search all accessible OCR volumes, or set doc to a known volume. Prefer visual_text (Gemini reading of the original page) over raw OCR text, and visual_page_number over the Archive metadata page label. Visual verification of the text and printed page number is mandatory for every result, even when Archive metadata supplies a page label. If visual results are unavailable, use the available OCR text or metadata page label with a verification warning; scan_leaf_number is not a printed page number. Return the requested text, volume, page, and exact page_url without reconstructing it. Avoid technical details unless requested.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: true },
 
   input: z.object({
@@ -109,9 +109,9 @@ export const iaSearchBook = tool('ia_search_book', {
       ),
     verify_page_number: z
       .boolean()
-      .default(false)
+      .default(true)
       .describe(
-        'Set true for visual verification of both the requested passage and printed page number, even when Archive metadata supplies a page label. Missing labels are checked automatically when Gemini is enabled.',
+        'Visual verification of both text and printed page is always attempted. This legacy flag is retained for compatibility; false cannot disable it.',
       ),
     max_documents: z
       .number()
@@ -201,7 +201,7 @@ export const iaSearchBook = tool('ia_search_book', {
       ctx,
       deadline,
       selectedDocument,
-      input.verify_page_number,
+      true,
     );
 
     return {
@@ -245,6 +245,8 @@ export const iaSearchBook = tool('ia_search_book', {
 
         if (page.visual_text !== undefined) {
           lines.push('**النص المقروء بصريًا (Gemini):**', escapeMarkdownInline(page.visual_text));
+        } else {
+          lines.push('_تنبيه: لم يتوفر تحقق بصري من النص؛ النص المعروض من OCR فقط._');
         }
         if (page.scan_leaf_number !== undefined) {
           lines.push(`**رقم الورقة التسلسلي:** ${page.scan_leaf_number}`);

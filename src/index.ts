@@ -35,7 +35,7 @@ await createApp({
   instructions: [
     'Internet Archive MCP server — access the Wayback Machine and the IA library.',
     '- Book research: use ia_search_book to locate passages in a known book. If the book identifier is unknown, find it with ia_search_items first. Set doc when the volume is known.',
-    '- For quotations and citations, prefer visual_text (read from the original page by Gemini) over raw OCR text, and visual_page_number over Archive metadata. Request verify_page_number: true for visual verification even when a metadata page label exists.',
+    '- For quotations and citations, prefer visual_text (read from the original page by Gemini) over raw OCR text, and visual_page_number over Archive metadata. Visual verification of the text and printed page number is mandatory for every book-search result, even when Archive metadata provides a page label.',
     '- If either visual field is missing, use the available OCR text or page label and clearly note that it has not been visually verified. If only scan_leaf_number is available, identify it as a scan number requiring confirmation, not a printed page number.',
     '- Return the requested passage, volume, page number, and exact page_url as supplied. Do not reconstruct the link. Omit technical diagnostics unless the researcher asks for them.',
     '- Wayback workflow: ia_find_snapshots → ia_get_snapshot',
