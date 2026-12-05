@@ -26,7 +26,7 @@ jobs:
       - name: Test full native scans with Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-3.6-flash
+          GEMINI_MODEL: gemini-3.5-flash-lite
         run: python experiments/compare_gemini.py
       - name: Upload experiment report
         if: always()
