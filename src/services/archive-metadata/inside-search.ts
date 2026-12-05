@@ -25,6 +25,8 @@ export interface InsideSearchPage {
   printedPageNumber?: string;
   /** Printed number read by the optional vision model, distinct from metadata. */
   visualPageNumber?: string;
+  /** Matching passage transcribed from this scan by Gemini, not Archive OCR. */
+  visualText?: string;
 }
 
 export interface InsideSearchMatch {
