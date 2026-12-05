@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
@@ -21,6 +22,8 @@ const DECODE = [
   '    assert im.width * im.height <= 30000000',
   '    im.convert("L").convert("RGB").save(sys.stdout.buffer, format="JPEG", quality=96, subsampling=0)',
 ].join('\n');
+
+export type VisionDiagnostic = (event: string, details?: Record<string, unknown>) => void;
 
 interface VisionResult {
   number: string;
@@ -150,6 +153,29 @@ export function parseVisionResponse(value: unknown): VisionResult | undefined {
   }
 }
 
+/** Retry a transient upstream failure once, within the original request deadline and quota. */
+export async function fetchGeminiWithRetry(
+  url: string,
+  init: RequestInit,
+  reserve: () => boolean,
+  report: VisionDiagnostic,
+): Promise<Response> {
+  const request = async (): Promise<Response> => {
+    init.signal?.throwIfAborted();
+    if (!reserve()) throw new Error('Vision request limit reached');
+    const response = await fetch(url, init);
+    report('gemini_response', { status: response.status });
+    return response;
+  };
+
+  const response = await request();
+  if (![500, 502, 503, 504].includes(response.status) || init.signal?.aborted) return response;
+  report('gemini_retry', { status: response.status });
+  await response.body?.cancel().catch(() => undefined);
+  await delay(400, undefined, { signal: init.signal ?? undefined });
+  return request();
+}
+
 const cache = new Map<string, { result: VisionResult; expires: number }>();
 let active = false;
 let quotaDate = '';
@@ -163,14 +189,26 @@ export async function readVisualPageNumber(
   leaf: number,
   callerSignal: AbortSignal,
   remainingMs: number,
+  diagnostic?: VisionDiagnostic,
 ): Promise<VisionResult | undefined> {
+  const started = Date.now();
+  const report: VisionDiagnostic = (event, details) =>
+    diagnostic?.(event, { ...details, elapsedMs: Date.now() - started });
+  const skip = (reason: string): undefined => {
+    report('skipped', { reason });
+    return;
+  };
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (process.env.IA_GEMINI_ENABLED !== 'true' || !key) return undefined;
+  if (process.env.IA_GEMINI_ENABLED !== 'true') return skip('disabled');
+  if (!key) return skip('missing_key');
   const model = process.env.IA_GEMINI_MODEL?.trim() || 'gemini-3.6-flash';
-  if (!/^gemini-[a-zA-Z0-9._-]+$/.test(model)) return undefined;
+  if (!/^gemini-[a-zA-Z0-9._-]+$/.test(model)) return skip('invalid_model');
   const cacheKey = JSON.stringify([identifier, doc, zip, revision, leaf, model]);
   const cached = cache.get(cacheKey);
-  if (cached && cached.expires > Date.now()) return cached.result;
+  if (cached && cached.expires > Date.now()) {
+    report('cache_hit', { model });
+    return cached.result;
+  }
   if (cached) cache.delete(cacheKey);
   const day = new Date().toISOString().slice(0, 10);
   if (day !== quotaDate) {
@@ -180,20 +218,26 @@ export async function readVisualPageNumber(
   const configured = Number(process.env.IA_GEMINI_DAILY_LIMIT ?? '20');
   const limit = Number.isSafeInteger(configured) && configured > 0 ? Math.min(configured, 200) : 20;
   // Process-local spending/concurrency guard, not a persistent account quota.
-  if (active || requestsToday >= limit || remainingMs < 8_000 || callerSignal.aborted) {
-    return undefined;
-  }
+  if (active) return skip('busy');
+  if (requestsToday >= limit) return skip('daily_limit');
+  if (remainingMs < 8_000) return skip('insufficient_time');
+  if (callerSignal.aborted) return skip('caller_aborted');
   active = true;
+  let stage = 'download';
   try {
+    report('started', { model, remainingMs });
     const signal = AbortSignal.any([
       callerSignal,
       AbortSignal.timeout(Math.max(1, Math.min(28_000, remainingMs - 1_000))),
     ]);
     const native = await downloadNative(nativePageUrl(identifier, doc, zip, leaf), signal);
+    report('downloaded', { bytes: native.length });
+    stage = 'decode';
     const jpeg = await decodeNative(native, signal);
+    report('decoded', { bytes: jpeg.length });
     signal.throwIfAborted();
-    requestsToday += 1;
-    const response = await fetch(
+    stage = 'gemini';
+    const response = await fetchGeminiWithRetry(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: 'POST',
@@ -216,7 +260,19 @@ export async function readVisualPageNumber(
           },
         }),
       },
+      () => {
+        if (requestsToday >= limit) return false;
+        requestsToday += 1;
+        return true;
+      },
+      report,
     );
+    if (!response.ok) {
+      report('failed', { stage, status: response.status });
+      await response.body?.cancel().catch(() => undefined);
+      return undefined;
+    }
+    stage = 'parse';
     const result = parseVisionResponse(
       JSON.parse((await boundedBody(response, 128 * 1024)).toString()),
     );
@@ -228,9 +284,14 @@ export async function readVisualPageNumber(
         cache.delete(oldest);
       }
     }
+    report(result ? 'completed' : 'unreadable', { model });
     return result;
-  } catch {
-    // The existing search result remains useful even when vision fails.
+  } catch (error) {
+    // Do not log request headers, response text, API keys, or raw exception messages.
+    report('failed', {
+      stage,
+      reason: error instanceof Error ? error.name : 'unknown',
+    });
     return undefined;
   } finally {
     active = false;

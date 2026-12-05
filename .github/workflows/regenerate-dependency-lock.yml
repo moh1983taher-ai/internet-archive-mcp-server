@@ -1,0 +1,32 @@
+name: Dependency migration verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - package.json
+      - bun.lock
+      - knip.json
+      - scripts/devcheck.ts
+      - .github/workflows/regenerate-dependency-lock.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Verify frozen installation and dependency check
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run knip --dependencies
+      - name: Verify build and focused regression tests
+        run: |
+          bun run rebuild
+          bun run test -- tests/services/inside-search.test.ts tests/services/printed-page-vision.test.ts tests/services/archive-metadata-search-book-hocr.test.ts

@@ -653,10 +653,17 @@ export class ArchiveMetadataService {
     const selectedMatches = matches.slice(0, maxMatches);
     // Deduplicate within the call, including unsuccessful visual attempts.
     const visualByLeaf = new Map<string, string | undefined>();
-    if (process.env.IA_GEMINI_ENABLED === 'true' && process.env.GEMINI_API_KEY?.trim()) {
+    if (process.env.IA_GEMINI_ENABLED === 'true' || verifyPageNumber) {
       for (const match of selectedMatches) {
         const files = routing.hocrFilesByDocument.get(match.doc);
-        if (!files?.jp2Zip) continue;
+        if (!files?.jp2Zip) {
+          ctx.log.info('Archive visual page skipped', {
+            identifier,
+            doc: match.doc,
+            reason: 'missing_jp2',
+          });
+          continue;
+        }
         for (const page of match.pages) {
           if (page.printedPageNumber !== undefined && !verifyPageNumber) continue;
           const identity = JSON.stringify([match.doc, page.page]);
@@ -669,6 +676,15 @@ export class ArchiveMetadataService {
               page.page,
               ctx.signal,
               deadline.remainingMs(),
+              (event, details) => {
+                ctx.log.info('Archive visual page diagnostic', {
+                  identifier,
+                  doc: match.doc,
+                  leaf: page.page,
+                  event,
+                  ...details,
+                });
+              },
             );
             visualByLeaf.set(identity, visual?.number);
           }

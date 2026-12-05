@@ -1,0 +1,6 @@
+{
+  "entry": ["scripts/**/*.ts", "tests/**/*.ts"],
+  "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
+  "ignoreDependencies": ["pino-pretty", "tsc-alias", "@socketsecurity/bun-security-scanner"],
+  "ignoreBinaries": ["mcp-publisher"]
+}
