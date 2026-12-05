@@ -1,0 +1,73 @@
+name: Production vision runtime diagnostic
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/production-vision-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0d715737be41913a386ff94637167decadb1ffec
+          path: production
+      - name: Prepare isolated diagnostic using the exact production module
+        working-directory: production
+        run: |
+          cat > vision-diagnostic.ts <<'EOF'
+          import { readVisualPageNumber } from './src/services/archive-metadata/printed-page-vision.ts';
+          const original = globalThis.fetch;
+          const start = Date.now();
+          const log = (event: string, fields: Record<string, unknown> = {}) => console.log(JSON.stringify({event, elapsed_ms: Date.now() - start, ...fields}));
+          globalThis.fetch = async (input, init) => {
+            const url = new URL(input instanceof Request ? input.url : String(input));
+            const stage = url.hostname === 'generativelanguage.googleapis.com' ? 'gemini' : 'archive';
+            log(stage + '_request', { host: url.hostname });
+            try {
+              const response = await original(input, init);
+              log(stage + '_response', { status: response.status, type: response.headers.get('content-type'), length: response.headers.get('content-length') });
+              if (stage === 'gemini') {
+                try {
+                  const body = await response.clone().json();
+                  const candidate = body?.candidates?.[0];
+                  const raw = candidate?.content?.parts?.filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('') || '';
+                  let parsed = null;
+                  try { parsed = JSON.parse(raw); } catch {}
+                  log('gemini_response_shape', { finish: candidate?.finishReason, model: body?.modelVersion, error_status: body?.error?.status, valid_json: parsed !== null, printed_digits: typeof parsed?.printed_digits === 'string' && /^[0-9٠-٩۰-۹]{1,5}$/.test(parsed.printed_digits) ? parsed.printed_digits : null, location_present: typeof parsed?.location === 'string' && Boolean(parsed.location.trim()) });
+                } catch { log('gemini_response_not_json'); }
+              }
+              return response;
+            } catch (error) { log(stage + '_fetch_error', { name: error instanceof Error ? error.name : 'unknown' }); throw error; }
+          };
+          log('environment', { enabled: process.env.IA_GEMINI_ENABLED === 'true', key_present: Boolean(process.env.GEMINI_API_KEY?.trim()), model: process.env.IA_GEMINI_MODEL, bun: Bun.version });
+          const doc = 'شرح مختصر القدوري ج 2';
+          const result = await readVisualPageNumber('1_20240526_20240526_1353', doc, `${doc}_jp2.zip`, 'd6c3539a617f30a85082a4c61ce3ea40', 490, new AbortController().signal, 55000);
+          log('result', { number: result?.number ?? null, correct: result?.number === '491' });
+          process.exitCode = result?.number === '491' ? 0 : 1;
+          EOF
+          cat > Dockerfile.diagnostic <<'EOF'
+          FROM oven/bun:1.4.4-slim
+          WORKDIR /app
+          RUN apt-get update && apt-get install -y --no-install-recommends python3-pil && rm -rf /var/lib/apt/lists/*
+          RUN python3 -c 'from PIL import features; assert features.check("jpg_2000"); print("JP2 decoder available")'
+          COPY src/services/archive-metadata/printed-page-vision.ts ./src/services/archive-metadata/
+          COPY vision-diagnostic.ts .
+          USER bun
+          CMD ["bun", "run", "vision-diagnostic.ts"]
+          EOF
+          docker build -f Dockerfile.diagnostic -t ia-vision-diagnostic .
+      - name: Test production module inside Bun and Pillow container
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IA_GEMINI_ENABLED: 'true'
+          IA_GEMINI_MODEL: gemini-3.5-flash-lite
+          IA_GEMINI_DAILY_LIMIT: '20'
+        run: |
+          docker run --rm --memory=512m --cpus=0.1 -e GEMINI_API_KEY -e IA_GEMINI_ENABLED -e IA_GEMINI_MODEL -e IA_GEMINI_DAILY_LIMIT ia-vision-diagnostic
