@@ -105,9 +105,9 @@ describe('printed page vision', () => {
 
     fetch.mockResolvedValueOnce(new Response('unavailable', { status: 503 }));
     reserve.mockReturnValueOnce(true).mockReturnValueOnce(false);
-    await expect(
-      fetchGeminiWithRetry('https://example.test', {}, reserve, report),
-    ).rejects.toThrow('Vision request limit reached');
+    await expect(fetchGeminiWithRetry('https://example.test', {}, reserve, report)).rejects.toThrow(
+      'Vision request limit reached',
+    );
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
