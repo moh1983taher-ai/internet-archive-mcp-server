@@ -652,7 +652,7 @@ export class ArchiveMetadataService {
 
     const selectedMatches = matches.slice(0, maxMatches);
     // Deduplicate within the call, including unsuccessful visual attempts.
-    const visualByLeaf = new Map<string, string | undefined>();
+    const visualByLeaf = new Map<string, Awaited<ReturnType<typeof readVisualPageNumber>>>();
     if (process.env.IA_GEMINI_ENABLED === 'true' || verifyPageNumber) {
       for (const match of selectedMatches) {
         const files = routing.hocrFilesByDocument.get(match.doc);
@@ -666,7 +666,7 @@ export class ArchiveMetadataService {
         }
         for (const page of match.pages) {
           if (page.printedPageNumber !== undefined && !verifyPageNumber) continue;
-          const identity = JSON.stringify([match.doc, page.page]);
+          const identity = JSON.stringify([match.doc, page.page, match.query]);
           if (!visualByLeaf.has(identity)) {
             const visual = await readVisualPageNumber(
               identifier,
@@ -685,11 +685,13 @@ export class ArchiveMetadataService {
                   ...details,
                 });
               },
+              match.query,
             );
-            visualByLeaf.set(identity, visual?.number);
+            visualByLeaf.set(identity, visual);
           }
-          const number = visualByLeaf.get(identity);
-          if (number !== undefined) page.visualPageNumber = number;
+          const visual = visualByLeaf.get(identity);
+          if (visual?.number !== undefined) page.visualPageNumber = visual.number;
+          if (visual?.text !== undefined) page.visualText = visual.text;
         }
       }
     }

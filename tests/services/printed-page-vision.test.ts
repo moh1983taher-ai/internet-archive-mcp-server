@@ -61,6 +61,35 @@ describe('printed page vision', () => {
     expect(parseVisionResponse({})).toBeUndefined();
   });
 
+  it('keeps the visually transcribed passage independent of pagination', () => {
+    const response = (value: object) => ({
+      candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(value) }] } }],
+    });
+    expect(
+      parseVisionResponse(
+        response({
+          printed_digits: '٤٩١',
+          location: 'bottom',
+          visual_text: 'ولا ينقضه وطن السكنى',
+        }),
+      ),
+    ).toEqual({
+      number: '491',
+      text: 'ولا ينقضه وطن السكنى',
+    });
+    expect(
+      parseVisionResponse(response({ printed_digits: null, visual_text: 'نص مطابق' })),
+    ).toEqual({ text: 'نص مطابق' });
+    expect(
+      parseVisionResponse(
+        response({ printed_digits: '491', location: 'bottom', visual_text: null }),
+      ),
+    ).toEqual({ number: '491' });
+    expect(
+      parseVisionResponse(response({ printed_digits: null, visual_text: 'x'.repeat(1801) })),
+    ).toBeUndefined();
+  });
+
   it('classifies Gemini rejections without exposing raw error messages', () => {
     expect(
       classifyGeminiError({

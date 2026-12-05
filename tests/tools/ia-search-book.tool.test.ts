@@ -185,7 +185,11 @@ describe('iaSearchBook', () => {
       ...sampleResponse,
       matches: sampleResponse.matches.map((match) => ({
         ...match,
-        pages: match.pages.map((page) => ({ ...page, visualPageNumber: '161' })),
+        pages: match.pages.map((page) => ({
+          ...page,
+          visualPageNumber: '161',
+          visualText: 'النص المقروء',
+        })),
       })),
     });
     const input = iaSearchBook.input.parse({
@@ -210,6 +214,7 @@ describe('iaSearchBook', () => {
       page_index_source: 'hocr_pageindex',
       printed_page_number: '160',
       visual_page_number: '161',
+      visual_text: 'النص المقروء',
       page_url: pageUrl,
     });
     const rendered = iaSearchBook.format!(result)
