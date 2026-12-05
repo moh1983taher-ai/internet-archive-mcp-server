@@ -657,7 +657,11 @@ export class ArchiveMetadataService {
       for (const match of selectedMatches) {
         const files = routing.hocrFilesByDocument.get(match.doc);
         if (!files?.jp2Zip) {
-          ctx.log.info('Archive visual page skipped', { identifier, doc: match.doc, reason: 'missing_jp2' });
+          ctx.log.info('Archive visual page skipped', {
+            identifier,
+            doc: match.doc,
+            reason: 'missing_jp2',
+          });
           continue;
         }
         for (const page of match.pages) {
