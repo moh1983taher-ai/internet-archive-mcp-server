@@ -4,6 +4,10 @@ on:
     paths:
       - .github/workflows/hocr-index-diagnostic.yml
       - src/services/archive-metadata/inside-search.ts
+      - src/services/archive-metadata/printed-page-vision.ts
+      - src/services/archive-metadata/archive-metadata-service.ts
+      - tests/services/inside-search.test.ts
+      - tests/services/printed-page-vision.test.ts
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,11 +34,15 @@ jobs:
           rows = data.get('pages') if isinstance(data, dict) else data
           print('index_count', len(rows), 'first_rows', rows[:8])
           for i, row in enumerate(rows):
-              if not isinstance(row, list) or len(row) != 2 or not all(isinstance(v, int) for v in row) or row[1] <= row[0] or row[0] < 0:
+              if not isinstance(row, list) or len(row) < 2 or not all(isinstance(v, int) for v in row[:2]) or row[1] <= row[0] or row[0] < 0:
                   print('nonpositive_or_invalid_interval', i, row)
           print('target_ranges', rows[488:493])
           open('/tmp/hocr-index.json', 'wb').write(raw)
+          req = urllib.request.Request(base + urllib.parse.quote(doc + '_hocr_searchtext.txt.gz', safe=''), headers={'User-Agent':'ResearchTools index diagnostic'})
+          with urllib.request.urlopen(req, timeout=30) as response:
+              search_text = gzip.decompress(response.read())
+          open('/tmp/hocr-searchtext.txt', 'wb').write(search_text)
           PY
       - name: Test production parser against original index
         run: |
-          bun -e "import {parseHocrPageIndex} from './src/services/archive-metadata/inside-search.ts'; const ranges = parseHocrPageIndex(await Bun.file('/tmp/hocr-index.json').text()); console.log(JSON.stringify({ranges:ranges.length,target:ranges[490]}));"
+          bun -e "import {parseHocrPageIndex,findHocrLeafNumbers} from './src/services/archive-metadata/inside-search.ts'; const ranges = parseHocrPageIndex(await Bun.file('/tmp/hocr-index.json').text()); const text = await Bun.file('/tmp/hocr-searchtext.txt').text(); const leaves = findHocrLeafNumbers(text,ranges,['وطن السكنى']); console.log(JSON.stringify({ranges:ranges.length,empty:ranges[647],target:ranges[490],matched_leaves:leaves})); if(ranges.length!==666 || ranges[647].start!==ranges[647].end || !leaves.includes(490)) process.exit(1);"
