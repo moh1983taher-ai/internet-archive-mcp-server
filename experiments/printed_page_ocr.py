@@ -12,6 +12,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from pathlib import Path
 from PIL import Image, ImageOps
 
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
@@ -198,6 +199,78 @@ def run_diagnostics():
     return 0 if all("passes" in result for result in results) else 1
 
 
+
+def native_archive_image(identifier, document, leaf):
+    """Fetch the original JP2 member, then decode locally without downsampling."""
+    if leaf < 0:
+        raise ValueError("Negative scan leaf")
+    for value in (identifier, document):
+        if not value or value in (".", "..") or any(c in value for c in "/\\?#\r\n"):
+            raise ValueError("Invalid Archive path component")
+    quote = lambda s: urllib.parse.quote(s, safe="")
+    member = f"{document}_jp2/{document}_{leaf:04d}.jp2"
+    url = (f"https://archive.org/download/{quote(identifier)}/"
+           f"{quote(document + '_jp2.zip')}/{quote(member)}")
+    request = urllib.request.Request(url, headers={"User-Agent": "ResearchTools page OCR experiment"})
+    with urllib.request.urlopen(request, timeout=25) as response:
+        payload = response.read(MAX_IMAGE_BYTES + 1)
+    if len(payload) > MAX_IMAGE_BYTES:
+        raise ValueError("Native scan exceeds size limit")
+    with Image.open(io.BytesIO(payload)) as image:
+        if image.format != "JPEG2000":
+            raise ValueError(f"Expected original JPEG2000; got {image.format}")
+        size = image.size
+        image.load()
+        return image.convert("L"), {"format": "JPEG2000", "bytes": len(payload), "native_size": list(size)}
+
+
+def run_native_diagnostics():
+    output = Path("native-page-diagnostics")
+    output.mkdir(exist_ok=True)
+    results = []
+    identifier = "1_20240526_20240526_1353"
+    document = "شرح مختصر القدوري ج 2"
+    for leaf, expected in [(311, "312"), (312, "313"), (490, "491")]:
+        result = {"leaf": leaf, "expected": expected, "passes": []}
+        try:
+            image, metadata = native_archive_image(identifier, document, leaf)
+            result.update(metadata)
+            print(json.dumps({"leaf": leaf, **metadata}, ensure_ascii=False), flush=True)
+            image = ImageOps.autocontrast(image)
+            width, height = image.size
+            image.save(output / f"{leaf}-page.jpg", quality=94)
+            # Preserve native resolution; inspect narrow outer edges and wider strips.
+            for edge in ("top", "bottom"):
+                for fraction in (.06, .12, .20):
+                    y0, y1 = (0, int(height * fraction)) if edge == "top" else (int(height * (1-fraction)), height)
+                    crop = image.crop((0, y0, width, y1))
+                    name = f"{edge}-{int(fraction*100)}"
+                    crop.save(output / f"{leaf}-{name}.png")
+                    for language, psm in [("ara", 11), ("ara+eng", 6)]:
+                        try:
+                            read = diagnostic_pass(crop, language, psm)
+                            tokens = [w for w in read["words"] if normalize_number(w["text"]) is not None]
+                            match = any(normalize_number(w["text"]) == expected for w in tokens)
+                            entry = {"leaf": leaf, "crop": name, "language": language,
+                                     "psm": psm, "expected_token_found": match, "tokens": tokens}
+                            result["passes"].append({**entry, "words": read["words"]})
+                            print(json.dumps(entry, ensure_ascii=False), flush=True)
+                        except Exception as error:
+                            result["passes"].append({"crop": name, "language": language, "error": str(error)})
+        except Exception as error:
+            result["error"] = str(error)
+            print(json.dumps(result, ensure_ascii=False), flush=True)
+        results.append(result)
+    summary = {"pages": len(results),
+               "native_images_loaded": sum("native_size" in r for r in results),
+               "pages_with_expected_raw_token": sum(any(p.get("expected_token_found") for p in r["passes"]) for r in results),
+               "results": results}
+    (output / "report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({k:v for k,v in summary.items() if k != "results"}, ensure_ascii=False), flush=True)
+    # This is diagnosis, not a production accuracy test.
+    return 0 if summary["native_images_loaded"] == len(results) else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -205,7 +278,10 @@ def main():
     source.add_argument("--archive", nargs=3, metavar=("IDENTIFIER", "DOCUMENT", "LEAF"))
     source.add_argument("--benchmark", action="store_true", help="Test three previously checked pages")
     source.add_argument("--diagnose", action="store_true", help="Inspect raw OCR and crop variants")
+    source.add_argument("--diagnose-native", action="store_true", help="Compare native JP2 margins")
     args = parser.parse_args()
+    if args.diagnose_native:
+        return run_native_diagnostics()
     if args.diagnose:
         return run_diagnostics()
     if args.benchmark:
