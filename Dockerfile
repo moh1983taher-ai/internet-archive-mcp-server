@@ -19,7 +19,7 @@ FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build
 WORKDIR /usr/src/app
 
 # Copy dependency manifests for optimized layer caching
-COPY package.json bun.lock ./
+COPY package.json bun.lock bunfig.toml ./
 
 # Install all dependencies (including dev dependencies for building).
 # The BuildKit cache mount persists Bun's global package cache across builds.
@@ -85,12 +85,12 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
       --os="$TARGETOS" --cpu="$(cat .bun-cpu)"
 
 # Conditionally install OpenTelemetry optional peer dependencies (Tier 3).
-# Installed by default. Omit them for a leaner image at build time
-# with: docker build --build-arg OTEL_ENABLED=false
+# The server defaults to telemetry disabled. Install the optional SDK only
+# when explicitly requested: docker build --build-arg OTEL_ENABLED=true
 # The script reads the list and each range from the installed framework's
 # `peerDependencies` and passes the target flags on to its `bun install`.
 COPY scripts/install-otel.ts ./scripts/
-ARG OTEL_ENABLED=true
+ARG OTEL_ENABLED=false
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     if [ "$OTEL_ENABLED" = "true" ]; then \
       bun scripts/install-otel.ts --os="$TARGETOS" --cpu="$(cat .bun-cpu)"; \
