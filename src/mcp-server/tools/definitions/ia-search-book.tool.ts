@@ -39,7 +39,9 @@ const pageSchema = z
     visual_page_number: z
       .string()
       .optional()
-      .describe('Printed page number read directly from the scanned image by Gemini; absent if visual reading was unavailable or inconclusive. Verify against the image for formal citations.'),
+      .describe(
+        'Printed page number read directly from the scanned image by Gemini; absent if visual reading was unavailable or inconclusive. Verify against the image for formal citations.',
+      ),
     page_url: z
       .string()
       .optional()
@@ -98,7 +100,9 @@ export const iaSearchBook = tool('ia_search_book', {
     verify_page_number: z
       .boolean()
       .default(false)
-      .describe('Request visual checking even when an Archive metadata page label is available. If enabled server-side, missing labels are checked automatically.'),
+      .describe(
+        'Request visual checking even when an Archive metadata page label is available. If enabled server-side, missing labels are checked automatically.',
+      ),
     max_documents: z
       .number()
       .int()
@@ -255,9 +259,7 @@ export const iaSearchBook = tool('ia_search_book', {
           );
         }
         if (page.visual_page_number === undefined) {
-          lines.push(
-            '_تنبيه: يجب التأكد من صحة رقم الصفحة؛ لم يتوفر تحقق بصري من الرقم المطبوع._',
-          );
+          lines.push('_تنبيه: يجب التأكد من صحة رقم الصفحة؛ لم يتوفر تحقق بصري من الرقم المطبوع._');
         }
         if (page.page_url) {
           lines.push(`**رابط الصفحة المباشر:** [فتح الصفحة المحددة](${page.page_url})`);
