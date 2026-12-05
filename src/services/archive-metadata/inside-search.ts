@@ -193,7 +193,7 @@ export interface HocrPageRange {
   start: number;
 }
 
-/** Parse Archive's hocr_pageindex JSON, normally an array of [start, end] text offsets. */
+/** Parse Archive hOCR text offsets, retaining empty intervals for textless scan leaves. */
 export function parseHocrPageIndex(json: string): HocrPageRange[] {
   const parsed: unknown = JSON.parse(json);
   const root = Array.isArray(parsed)
@@ -212,7 +212,7 @@ export function parseHocrPageIndex(json: string): HocrPageRange[] {
         : undefined;
     const start = Array.isArray(entry) ? Number(entry[0]) : Number(record?.start ?? record?.from);
     const end = Array.isArray(entry) ? Number(entry[1]) : Number(record?.end ?? record?.to);
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start) {
       throw new TypeError('The hOCR page index contains an invalid text interval.');
     }
     return { start, end };
