@@ -196,7 +196,7 @@ export async function readVisualPageNumber(
     diagnostic?.(event, { ...details, elapsedMs: Date.now() - started });
   const skip = (reason: string): undefined => {
     report('skipped', { reason });
-    return undefined;
+    return;
   };
   const key = process.env.GEMINI_API_KEY?.trim();
   if (process.env.IA_GEMINI_ENABLED !== 'true') return skip('disabled');
