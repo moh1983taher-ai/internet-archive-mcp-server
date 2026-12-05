@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  fetchGeminiWithRetry,
   nativePageUrl,
   normalizePrintedDigits,
   parseVisionResponse,
@@ -76,6 +77,38 @@ describe('printed page vision', () => {
       ),
     ).resolves.toBeUndefined();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('retries a transient Gemini 503 only once and counts both requests', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const reserve = vi.fn().mockReturnValue(true);
+    const report = vi.fn();
+    const result = await fetchGeminiWithRetry('https://example.test', {}, reserve, report);
+    expect(result.status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(reserve).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenCalledWith('gemini_retry', { status: 503 });
+  });
+
+  it('does not retry a rejected API key or exceed the request quota', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('denied', { status: 403 }));
+    vi.stubGlobal('fetch', fetch);
+    const reserve = vi.fn().mockReturnValue(true);
+    const report = vi.fn();
+    const result = await fetchGeminiWithRetry('https://example.test', {}, reserve, report);
+    expect(result.status).toBe(403);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    fetch.mockResolvedValueOnce(new Response('unavailable', { status: 503 }));
+    reserve.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    await expect(
+      fetchGeminiWithRetry('https://example.test', {}, reserve, report),
+    ).rejects.toThrow('Vision request limit reached');
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('preserves the original result when there is insufficient time or a fetch error', async () => {
