@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   attachScanPageReferences,
   buildInsideSearchUrl,
+  findHocrLeafNumbers,
   isArchiveDataNode,
+  parseHocrPageIndex,
   parseInsideSearchResponse,
   parseScanDataPageMap,
 } from '@/services/archive-metadata/inside-search.js';
@@ -164,5 +166,29 @@ describe('scandata page mapping', () => {
         pageUrl: 'https://archive.org/details/book%20id/page/n6/mode/1up',
       },
     ]);
+  });
+});
+
+describe('hOCR page index', () => {
+  it('retains a textless leaf without shifting the following scan numbers', () => {
+    const ranges = parseHocrPageIndex(
+      JSON.stringify([
+        [0, 7, 553, 45953],
+        [7, 7, 45953, 46000],
+        [7, 19, 46000, 67826],
+      ]),
+    );
+    expect(ranges).toEqual([
+      { start: 0, end: 7 },
+      { start: 7, end: 7 },
+      { start: 7, end: 19 },
+    ]);
+    expect(findHocrLeafNumbers('مقدمة. الوتر واجب', ranges, ['الوتر واجب'])).toEqual([2]);
+  });
+
+  it('continues to reject reversed, negative and nonnumeric intervals', () => {
+    for (const index of ['[[8,7]]', '[[-1,5]]', '[["bad",7]]']) {
+      expect(() => parseHocrPageIndex(index)).toThrow(/invalid text interval/);
+    }
   });
 });
