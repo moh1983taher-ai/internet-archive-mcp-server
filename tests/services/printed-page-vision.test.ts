@@ -23,14 +23,14 @@ describe('printed page vision', () => {
 
   it('builds a volume-specific native JP2 member path with the zero-based leaf', () => {
     const doc = 'شرح مختصر القدوري ج 2';
-    const url = new URL(nativePageUrl('1_20240526_20240526_1353', doc, doc + '_jp2.zip', 490));
+    const url = new URL(nativePageUrl('1_20240526_20240526_1353', doc, `${doc}_jp2.zip`, 490));
     expect(url.hostname).toBe('archive.org');
     expect(url.pathname.split('/').map(decodeURIComponent)).toEqual([
       '',
       'download',
       '1_20240526_20240526_1353',
-      doc + '_jp2.zip',
-      doc + '_jp2/' + doc + '_0490.jp2',
+      `${doc}_jp2.zip`,
+      `${doc}_jp2/${doc}_0490.jp2`,
     ]);
     expect(url.search).toBe('');
     expect(() => nativePageUrl('book', 'vol', 'other_jp2.zip', 490)).toThrow();
@@ -65,7 +65,15 @@ describe('printed page vision', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     await expect(
-      readVisualPageNumber('book', 'vol', 'vol_jp2.zip', '', 1, new AbortController().signal, 30000),
+      readVisualPageNumber(
+        'book',
+        'vol',
+        'vol_jp2.zip',
+        '',
+        1,
+        new AbortController().signal,
+        30000,
+      ),
     ).resolves.toBeUndefined();
     expect(fetch).not.toHaveBeenCalled();
   });
